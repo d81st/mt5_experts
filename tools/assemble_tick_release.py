@@ -17,7 +17,7 @@ import tempfile
 from pathlib import Path
 
 TAG = "data-ticks-XAUUSDm-2026-v1"
-REPO = "d81st/experts"
+REPO = "d81st/mt5_experts"
 
 # Прогоны, из которых берётся v1. Другие артефакты (compile-results, сентябрьский
 # пробный прогон) сюда не входят.
