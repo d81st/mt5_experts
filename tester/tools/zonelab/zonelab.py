@@ -154,6 +154,13 @@ def clampd(d, atr):
     return min(max(d, MIN_S), max(hi, MIN_S))
 
 
+def tp_price(tp, e, dirn, d):
+    """Цель зоны: цена или ('rr', X) — X × стоп от входа."""
+    if isinstance(tp, tuple):
+        return e + dirn * tp[1] * d
+    return tp
+
+
 def market_trade(M, B, k, dirn, stop_raw, tp, atr):
     """Вход по открытию свечи k; стоп stop_raw (цена) с ограничениями; None — вход невозможен."""
     if k >= B.n:
@@ -161,9 +168,12 @@ def market_trade(M, B, k, dirn, stop_raw, tp, atr):
     i = B.st[k]
     e = M.o[i]
     d = dirn * (e - stop_raw)
-    if d <= 0 or dirn * (tp - e) <= 0:
+    if d <= 0:
         return None
     d = clampd(d, atr)
+    tp = tp_price(tp, e, dirn, d)
+    if dirn * (tp - e) <= 0:
+        return None
     stop = e - dirn * d
     r = sim.manage(M, i, i, dirn, e, stop, tp, d)
     if r is None:
@@ -178,6 +188,7 @@ def run_zone(M, B, z, mode):
     atr = B.atr[k0 - 1]
     if mode == 'LIM':
         d = clampd(dirn * (near - far) + BUF, atr)
+        tp = tp_price(tp, near, dirn, d)
         r = sim.run_limit(M, B.st[k0], B.en[k1 - 1], dirn, near, near - dirn * d, tp)
         if r is None:
             return None
