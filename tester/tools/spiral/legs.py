@@ -26,7 +26,13 @@
 Таймфреймы M5, M15, M30, H1; порог зигзага 1.5 и 2 ATR(14) своего ТФ. Данные — минутки XAUUSDm строго до
 2026-10-15. Периоды: подбор 2024 — май 2026, контроль июнь — 15 октября 2026, 2023 — внешний.
 
-Запуск:  BARS_M1=... python3 -I legs.py [--selftest]
+Добавка 2026-12-11 (ось времени): длительность хода в барах своего ТФ, x = log(баров).
+  --what=dur    те же прогнозы для длительности следующего хода («пробой» = следующий ход дольше текущего);
+  --what=jsize  аналоги J3…J5 по форме из размеров И длительностей — прогноз размера (эталоны N1–N3);
+  --what=jdur   то же — прогноз длительности.
+  В контроле размер и длительность хода переставляются вместе.
+
+Запуск:  BARS_M1=... python3 -I legs.py [--selftest] [--what=size|dur|jsize|jdur]
 """
 import os
 import sys
@@ -69,10 +75,13 @@ def legs_of(d, tf, k):
     p = np.array([q[1] for q in pts])
     t_end = pd.to_datetime([q[2] for q in pts[1:]])
     x = np.log(np.abs(np.diff(p)))
+    # длительность хода — в барах своего ТФ (ночи и выходные без баров не считаются)
+    pos = b.index.get_indexer(pd.to_datetime([q[2] for q in pts]))
+    xd = np.log(np.maximum(np.diff(pos), 1))
     per = np.full(len(x), '', dtype=object)
     for name, a, z in PERIODS:
         per[(t_end >= a) & (t_end < z)] = name
-    return x, per
+    return x, xd, per
 
 
 def predictions(x):
@@ -111,6 +120,34 @@ def predictions(x):
     return I, P, sim
 
 
+def joint_analogs(xs, xd, target):
+    """Аналог по форме из размеров И длительностей (k−1 ходов, каждая ось без среднего).
+    Прогноз — следующий ход найденной фигуры по оси target ('size' / 'dur') в нашем масштабе."""
+    n = len(xs)
+    I = np.arange(WARM, n - 1)
+    y = xs if target == 'size' else xd
+    P, sim = {}, {}
+    for k in KS_A:
+        w = k - 1
+        Ws = np.lib.stride_tricks.sliding_window_view(xs, w)
+        Wd = np.lib.stride_tricks.sliding_window_view(xd, w)
+        Wy = Ws if target == 'size' else Wd
+        F = np.hstack([Ws - Ws.mean(axis=1, keepdims=True), Wd - Wd.mean(axis=1, keepdims=True)])
+        pr = np.empty(len(I))
+        dist = np.empty(len(I))
+        for q, i in enumerate(I):
+            v = F[i - w + 1]
+            js = np.arange(i - LOOK, i - 1)
+            dd = np.sqrt(((F[js - w + 1] - v) ** 2).sum(axis=1))
+            b = int(np.argmin(dd))
+            j = js[b]
+            pr[q] = y[j + 1] - Wy[j - w + 1].mean() + Wy[i - w + 1].mean()
+            dist[q] = dd[b]
+        P[f'J{k}'] = pr
+        sim[f'J{k}'] = dist
+    return P, sim
+
+
 def evaluate(x, per, I, P, sim):
     rows = []
     y = x[I + 1]
@@ -138,31 +175,53 @@ def evaluate(x, per, I, P, sim):
     return rows
 
 
-def shuffle(x, rng):
-    y = x.copy()
-    n = len(x)
+def shuffle_idx(n, rng):
+    """Перестановка ходов внутри блоков по BLOCK (чётные с чётными, нечётные с нечётными)."""
+    perm = np.arange(n)
     for s in range(0, n, BLOCK):
         for par in (0, 1):
             idx = np.arange(s + par, min(s + BLOCK, n), 2)
-            y[idx] = x[rng.permutation(idx)]
-    return y
+            perm[idx] = rng.permutation(idx)
+    return perm
 
 
-def main():
+def shuffle(x, rng):
+    return x[shuffle_idx(len(x), rng)]
+
+
+def run_case(xs, xd, per, what):
+    """what: size — размеры (исходная проверка); dur — длительности теми же прогнозами;
+    jsize / jdur — эталоны и аналоги по форме «размер + длительность» для размера / длительности."""
+    if what == 'size':
+        x = xs
+    elif what == 'dur':
+        x = xd
+    else:
+        x = xs if what == 'jsize' else xd
+    I, P, sim = predictions(x)
+    if what in ('jsize', 'jdur'):
+        P = {k: P[k] for k in ('N1', 'N2', 'N3')}
+        sim = {}
+        PJ, SJ = joint_analogs(xs, xd, 'size' if what == 'jsize' else 'dur')
+        P.update(PJ)
+        sim.update(SJ)
+    return pd.DataFrame(evaluate(x, per, I, P, sim))
+
+
+def main(what='size'):
     os.makedirs(OUT, exist_ok=True)
     d = load()
     allrows = []
     for tf in TFS:
         for th in THS:
-            x, per = legs_of(d, tf, th)
-            I, P, sim = predictions(x)
-            real = pd.DataFrame(evaluate(x, per, I, P, sim))
+            xs, xd, per = legs_of(d, tf, th)
+            x = xs
+            real = run_case(xs, xd, per, what)
             rng = np.random.default_rng(tf * 10 + int(th * 10))
             sh = []
             for _ in range(NSHUF):
-                xs = shuffle(x, rng)
-                Is, Ps, ss = predictions(xs)
-                sh.append(pd.DataFrame(evaluate(xs, per, Is, Ps, ss)))
+                pm = shuffle_idx(len(xs), rng)      # размер и длительность хода переставляются вместе
+                sh.append(run_case(xs[pm], xd[pm], per, what))
             S = pd.concat(sh)
             g = S.groupby(['period', 'pred'])
             q = g[['skill', 'brk_acc']].quantile(0.95).rename(columns={'skill': 'skill_sh95', 'brk_acc': 'brk_sh95'})
@@ -171,10 +230,12 @@ def main():
             real.insert(0, 'tf', f'M{tf}' if tf < 60 else 'H1')
             real.insert(1, 'zz', th)
             real['legs'] = len(x)
+            real['dur_median'] = float(np.median(np.exp(xd)))
             allrows.append(real)
             print(f'TF {tf} ZZ {th}: отрезков {len(x)}', flush=True)
     R = pd.concat(allrows)
-    R.to_csv(os.path.join(OUT, 'spiral_legs.csv'), index=False)
+    name = 'spiral_legs.csv' if what == 'size' else f'spiral_{what}.csv'
+    R.to_csv(os.path.join(OUT, name), index=False)
     pd.set_option('display.width', 250, 'display.max_rows', 500)
     print(R.round(3).to_string(index=False))
 
@@ -190,6 +251,11 @@ def selftest():
     I, P, _ = predictions(x)
     assert np.allclose(P['F3'], x[I + 1]) and not np.allclose(P['N1'], x[I + 1])
     assert np.allclose(P['A3'], x[I + 1], atol=0.02)
+    # совместная форма: размеры и длительности повторяются с периодом 3 -> J3 точен по обеим осям
+    xd = np.r_[[np.log([5., 2., 9.])[j % 3] for j in range(400)]]
+    for tgt, y in (('size', x), ('dur', xd)):
+        PJ, _ = joint_analogs(x, xd, tgt)
+        assert np.allclose(PJ['J3'], y[I + 1], atol=0.02), tgt
     print('selftest OK')
 
 
@@ -197,4 +263,9 @@ if __name__ == '__main__':
     if '--selftest' in sys.argv:
         selftest()
     else:
-        main()
+        w = 'size'
+        for a in sys.argv[1:]:
+            if a.startswith('--what='):
+                w = a.split('=', 1)[1]
+        assert w in ('size', 'dur', 'jsize', 'jdur')
+        main(w)
