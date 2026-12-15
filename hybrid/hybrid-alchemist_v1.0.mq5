@@ -10,6 +10,7 @@
 //|   • трейлинг (выключен).                                          |
 //|  Фильтр структуры D1 включён. Выключены: режим рынка, новости    |
 //|  NFP и CPI/FOMC/ISM, закрытие при проскальзывании.                |
+//|  Окно часов NY тоже выключено (tester/results/alch-ict-windows.md).|
 //|  Отсев: tester/results/alchemist.md.                              |
 //+------------------------------------------------------------------+
 #property strict
@@ -30,6 +31,7 @@
 #include "../Include/Context/MarketRegime.mqh"
 #include "../Include/Context/NewsTimes.mqh"
 #include "../Include/Context/MarketStructure.mqh"
+#include "../Include/Context/NyClock.mqh"
 CTrade trade;
 ITradeAdapter *g_trade_adapter = NULL;
 TrailingConfig g_trail_cfg;
@@ -77,6 +79,11 @@ input ENUM_DAY_TREND DayTrendFilter  = DAY_TREND_STRUCTURE;  // Входить �
 input int            DayStructureLen = 5;              // Структура: баров слева и справа у точки разворота
 input int            DayEmaPeriod    = 50;             // EMA: период
 
+input group "── Окно часов Нью-Йорка (по умолчанию выключено) ──"
+input int NyWindowStart   = -1;  // Входить только с этого часа NY (−1 = выкл.; килзона NY — 7)
+input int NyWindowEnd     = 10;  // …и до этого часа NY, не включая (килзона NY — 10)
+input int ServerUtcOffset = 0;   // Смещение времени сервера от UTC, ч (Exness — 0)
+
 input group "── Режим рынка (по умолчанию выключен) ──"
 input ENUM_REGIME_MODE RegimeMode      = REGIME_OFF;
 input ENUM_TIMEFRAMES  RegimeTimeframe = PERIOD_D1;
@@ -123,6 +130,7 @@ bool               g_pending = false;   // новый бар есть, но ры
 int                g_pendSig = 0;
 int                g_pendDay = 0;       // тренд D1 на закрытии сигнального бара
 int                g_atr     = INVALID_HANDLE;
+int g_cntNy = 0;
 int g_cntSignals = 0, g_cntBusy = 0, g_cntSide = 0, g_cntRegime = 0, g_cntNews = 0, g_cntTrades = 0, g_cntDay = 0, g_cntAcct = 0, g_cntGuard = 0;
 int g_cntExitBars = 0, g_cntExitOpp = 0;
 
@@ -243,6 +251,11 @@ int OnInit()
       Print("❌ Не удалось создать ATR");
       return INIT_FAILED;
      }
+   if(NyWindowStart >= 0 && (NyWindowStart > 23 || NyWindowEnd <= NyWindowStart || NyWindowEnd > 24))
+     {
+      PrintFormat("❌ Окно NY: нужно 0 ≤ начало < конец ≤ 24, сейчас %d–%d", NyWindowStart, NyWindowEnd);
+      return INIT_PARAMETERS_INCORRECT;
+     }
    g_regime.mode      = RegimeMode;
    g_regime.tf        = RegimeTimeframe;
    g_regime.period    = RegimePeriod;
@@ -280,6 +293,8 @@ void OnDeinit(const int reason)
                g_cntExitBars, g_cntExitOpp);
    if(UseRiskGuard)
       PrintFormat("📊 Страж отклонил входов: %d", g_cntGuard);
+   if(NyWindowStart >= 0)
+      PrintFormat("📊 Отсеяно окном NY %02d–%02d: %d", NyWindowStart, NyWindowEnd, g_cntNy);
    AlchemistRelease(g_sig);
    if(g_atr != INVALID_HANDLE)
       IndicatorRelease(g_atr);
@@ -356,6 +371,11 @@ void OnTick()
    if((TradeSide == ALCH_SIDE_LONG && dir != 1) || (TradeSide == ALCH_SIDE_SHORT && dir != -1))
      {
       g_cntSide++;
+      return;
+     }
+   if(!NyHourInWindow(TimeCurrent(), NyWindowStart, NyWindowEnd, ServerUtcOffset))
+     {
+      g_cntNy++;
       return;
      }
    if(AvoidNewsMinutes > 0 && NewsInWindow(g_news, TimeCurrent(), AvoidNewsMinutes, AvoidNewsMinutes) > 0)
