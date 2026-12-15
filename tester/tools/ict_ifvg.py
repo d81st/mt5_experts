@@ -97,7 +97,11 @@ def main():
     ap.add_argument("--bars", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--check2023", action="store_true", help="предрегистрированная проверка на 2023")
     args = ap.parse_args()
+    if args.check2023:
+        check_2023(args.bars, args.seed)
+        return
     rng = np.random.default_rng(args.seed)
     P, df, ctx = C.prepare(args)
     mk = C.Monkey(P, rng)
@@ -132,6 +136,35 @@ def main():
           f"{np.median(zmax):.2f}, 90 % {np.quantile(zmax, 0.9):.2f}")
     for r in sorted([r for r in res if "z" in r and np.isfinite(r["z"])], key=lambda r: -r["z"]):
         print(C.line(r) + ("  ПРОШЛО" if C.passed(r) else ""))
+
+
+
+def check_2023(bars, seed=1):
+    """Предрегистрированная проверка (tester/results/ict-ifvg.md): M5, структура D1, килзоны, 3R,
+    2023-02-01 — 2023-12-31, один прогон."""
+    import fvg_sim as FS
+
+    class A:
+        pass
+    a = A(); a.bars = bars
+    P, df, ctx = C.prepare(a)
+    t = pd.DatetimeIndex(P.t)
+    P.period = np.where((t >= "2023-02-01") & (t < "2024-01-01"), 0, -1)   # 2023 — как «период 0»
+    mk = C.Monkey(P, np.random.default_rng(seed))
+    m1 = df.set_index("time")[["open", "high", "low", "close"]]
+    ny = t.tz_localize("UTC").tz_convert("America/New_York").hour.to_numpy()
+    kz = ((ny >= 2) & (ny < 5)) | ((ny >= 7) & (ny < 10))
+    F = S.Frame(S.resample(m1, "5min"), "M5")
+    cands = C.market_entries(P, F, sorted(signals_side(F, -1) + signals_side(F, 1)))
+    tab = C.outcomes_for(P, cands, "tp3", "ifvg")
+    tab = tab[kz[tab[:, 0].astype(int)]]
+    r, _ = C.evaluate(P, ctx, mk, tab, "ifvg|struct|all|off|off|tp3")
+    lab = FS.PERIODS[0][0]
+    ok = r.get("n", 0) >= 50 and r.get("mean", -1) > 0 and r.get("p", 1) <= 0.05
+    print(f"2023-02 — 2023-12: сделок {r.get('n', 0)}, R {r.get('mean', float('nan')):+.3f}, "
+          f"PF {r.get('pf', float('nan')):.2f}, просадка {r.get('dd', float('nan')):.1f}R, "
+          f"случайные {r.get('rnd', float('nan')):+.3f}, p {r.get('p', float('nan')):.3f} "
+          f"→ {'ПОДТВЕРЖДЕНО' if ok else 'не подтверждено'} (n в периоде {r.get('n_' + lab)})")
 
 
 if __name__ == "__main__":

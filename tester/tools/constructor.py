@@ -417,7 +417,9 @@ def one_position(f, ie, keep, group=None):
     """Одна позиция за раз; с group — и не больше одной сделки на группу (день), причём
     сигнал, пришедший при открытой позиции, группу не тратит."""
     out, busy, used = [], -1, set()
-    for i in np.flatnonzero(keep):
+    idx = np.flatnonzero(keep)
+    idx = idx[np.argsort(f[idx], kind="stable")]       # по времени входа: у лимиток порядок строк — не порядок исполнения
+    for i in idx:
         g = -1 if group is None else int(group[i])
         if f[i] > busy and (g < 0 or g not in used):
             out.append(i); busy = ie[i]
