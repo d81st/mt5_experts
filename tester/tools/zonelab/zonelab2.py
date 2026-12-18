@@ -15,11 +15,15 @@
   ENG — engulfing (Triggers/EngulfingPattern, настройки бота): поглощение r2 свечой r1; зона — от 50 % тела
         r1 до экстремума двух свечей; ждём 2 свечи (MaxBarsToWait); цель 1.5R. Фильтр тренда бота не
         берём. ТФ M1 (по умолчанию) и M15.
-CRT не переносили: детектор большой (Levels/CrtDetector, 691 строка), бот в архиве; вход по закрытию бара
-для него уже проверялся (tester/results/research.md, шаг 2).
+  CRT — crt-bot (Levels/CrtDetector, перенос 2026-12-18): тройка свечей prev / imb / doji, все пять паттернов
+        (TrueRB, InsideWick, ghostTrueRB, ghostInsideWick, bareImbalance), настройки бота по умолчанию;
+        сделка против имбаланса; ближний край — уровень входа бота (CrtEntryPrice, InsideWick — экстремум
+        имбаланса), дальний — экстремум имбаланса и доджи (за ним стоп бота), цель — CrtStopTarget (тень доджи
+        или край тела имбаланса, не ближе 1R от уровня); ждём 2 свечи (MaxBarsToWait). Фильтр тренда не берём.
+        ТФ M1 (по умолчанию) и M15. Запуск отдельно: --only=CRT.
 
 Остальное (входы, стопы, ограничения 1 USD … 2 ATR, эталон, поправка на перебор) — как в zonelab.py.
-Запуск:  BARS_M1=... IMBFIBO_WORK=... python3 -I zonelab2.py [--year2023]
+Запуск:  BARS_M1=... IMBFIBO_WORK=... python3 -I zonelab2.py [--year2023] [--only=CRT]
 """
 import os
 import sys
@@ -36,7 +40,85 @@ import sim
 import zonelab as Z
 
 CFG = [('IMB', 15), ('IMB', 60), ('FVG', 60), ('FVG', 15), ('LIQday', 3), ('LIQday', 15),
-       ('LIQasia', 3), ('LIQasia', 15), ('ENG', 1), ('ENG', 15)]
+       ('LIQasia', 3), ('LIQasia', 15), ('ENG', 1), ('ENG', 15), ('CRT', 1), ('CRT', 15)]
+CRT_CFG = dict(imb_body=0.40, doji_thr=0.35, doji_imb_size=0.40, doji_imb_range=1.00, open_tol=0.01, bare_tol=0.05)
+
+
+def crt_detect(p, m, dj, c=CRT_CFG):
+    """Перенос CrtDetectorDetect (все флаги паттернов включены). p, m, dj — (o, h, l, c) свечей prev, imb, doji.
+    Возврат (имя паттерна, imbDir) или None."""
+    io, ih, il, ic = m
+    do, dh, dl, dc = dj
+    ir, dr = ih - il, dh - dl
+    if ir <= 0 or dr <= 0:
+        return None
+    ib = abs(ic - io)
+    if ib / ir < c['imb_body']:
+        return None
+    idir = 1 if ic > io else (-1 if ic < io else 0)
+    db = abs(dc - do)
+    if db / dr >= c['doji_thr']:
+        return None
+    if ib <= 0:
+        return None
+    if db / ib >= c['doji_imb_size'] or dr >= ir * c['doji_imb_range']:
+        return None
+    if abs(do - ic) > c['open_tol'] * ib:
+        return None
+    dlo, dhi = min(do, dc), max(do, dc)
+    if not (dlo > il and dhi < ih):
+        return None
+    tol = c['open_tol'] * ib
+    inside = dlo >= min(io, ic) - tol and dhi <= max(io, ic) + tol
+    breakout = (dh > ih) if idir == 1 else ((dl < il) if idir == -1 else False)
+    if breakout:
+        bare = (ih - max(io, ic)) if idir == 1 else (min(io, ic) - il)
+        if bare <= c['bare_tol'] * ib:
+            return 'bareImbalance', idir
+        return ('TrueRB' if inside else 'InsideWick'), idir
+    if dh <= ih and dl >= il:
+        return ('ghostTrueRB' if inside else 'ghostInsideWick'), idir
+    return None
+
+
+def crt_levels(m, dj, idir, name):
+    """CrtEntryPrice (InsideWick — экстремум имбаланса) и цель CrtStopTarget без ограничений стопа."""
+    io, ih, il, ic = m
+    do, dh, dl, dc = dj
+    if name.startswith('ghost') or name == 'InsideWick':
+        entry = ih if idir == 1 else il
+    else:
+        entry = ic
+    mid = (max(io, ic) + min(io, ic)) / 2
+    if idir == 1:                                       # бычий имбаланс → продажа
+        far = max(ih, dh)
+        tp = dl if (min(do, dc) - dl > 0 and dl <= mid) else min(io, ic)
+        d = far - entry
+        if entry - tp < d:
+            tp = entry - d
+    else:
+        far = min(il, dl)
+        tp = dh if (dh - max(do, dc) > 0 and dh >= mid) else max(io, ic)
+        d = entry - far
+        if tp - entry < d:
+            tp = entry + d
+    return entry, far, tp
+
+
+def zones_crt(B):
+    out = []
+    o, h, l, c = B.o, B.h, B.l, B.c
+    for k in range(2, B.n - 1):
+        m, dj = (o[k - 1], h[k - 1], l[k - 1], c[k - 1]), (o[k], h[k], l[k], c[k])
+        r = crt_detect((o[k - 2], h[k - 2], l[k - 2], c[k - 2]), m, dj)
+        if r is None or r[1] == 0:
+            continue
+        name, idir = r
+        entry, far, tp = crt_levels(m, dj, idir, name)
+        if (far - entry) * (-idir) > 0:                # дальний край не может быть перед уровнем входа
+            continue
+        out.append((-idir, entry, far, tp, k + 1, min(k + 3, B.n), name))
+    return out
 
 
 def atr_n(B, n):
@@ -155,7 +237,12 @@ def zones_eng(B):
 
 def build(M):
     store = {}
+    only = [a.split('=', 1)[1] for a in sys.argv if a.startswith('--only=')]
     for src, tf in CFG:
+        if only and src not in only:
+            continue
+        if not only and src == 'CRT':
+            continue                                    # CRT добавлен позже — отдельный прогон --only=CRT
         B = Z.bars_tf(M, tf)
         if src == 'IMB':
             zs = zones_imb(B)
@@ -163,6 +250,8 @@ def build(M):
             zs = zones_fvg(B)
         elif src.startswith('LIQ'):
             zs = zones_liq(M, B, src[3:])
+        elif src == 'CRT':
+            zs = zones_crt(B)
         else:
             zs = zones_eng(B)
         for mode in Z.MODES:
@@ -178,7 +267,8 @@ def main():
     store = build(M)
     print(f'тестов: {len(store)}; сделки за {time.time() - t0:.0f}с', flush=True)
     df = Z.table(store)
-    tag = '_2023' if y23 else ''
+    only = [a.split('=', 1)[1] for a in sys.argv if a.startswith('--only=')]
+    tag = ('_' + '_'.join(only) if only else '') + ('_2023' if y23 else '')
     Z.by_zone(store).to_csv(os.path.join(sim.SP, f'zonelab2_byzone{tag}.csv'), index=False)
     if not y23:
         Z._G.update(S=store, M=M, POOL=sim.make_pool(M))
@@ -193,7 +283,7 @@ def main():
                         & (df[['R_2024', 'R_2025', 'R_26a']] > 0).all(axis=1))
         print(f'максимум z случайных входов по {len(ok)} тестам: медиана {np.median(maxz):.2f}, '
               f'95-й процентиль {np.quantile(maxz, .95):.2f}')
-        pickle.dump(store, open(os.path.join(sim.SP, 'zonelab2_trades.pkl'), 'wb'))
+        pickle.dump(store, open(os.path.join(sim.SP, f'zonelab2{tag}_trades.pkl'), 'wb'))
     df.to_csv(os.path.join(sim.SP, f'zonelab2_grid{tag}.csv'), index=False)
     pd.set_option('display.width', 250, 'display.max_rows', 300, 'display.max_columns', 40)
     print(df.round(3).to_string(index=False))
