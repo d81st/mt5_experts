@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       symbol:
-        description: 'Символ Exness MT5'
+        description: 'Символ MT5 (Exness — XAUUSDm, у второго брокера может быть XAUUSD)'
         required: false
         default: 'XAUUSDm'
         type: string
@@ -40,6 +40,14 @@ on:
         required: false
         default: false
         type: boolean
+      broker:
+        description: 'Брокер: exness (секреты MT5_*) или b2 (второй брокер, секреты MT5_B2_*)'
+        required: false
+        default: 'exness'
+        type: choice
+        options:
+          - exness
+          - b2
 
 permissions:
   contents: write
@@ -92,14 +100,27 @@ jobs:
       TICK_TO_EXCL_DOT: ${{ needs.gate.outputs.to_excl_dot }}
       TICK_GAP: ${{ needs.gate.outputs.gap }}
       TICK_RELEASE: ${{ needs.gate.outputs.publish_release }}
+      # Пуш в grok (без входов) — всегда Exness. Для b2 без секретов MT5_B2_* съём падает.
+      BROKER: ${{ github.event.inputs.broker || 'exness' }}
+      B2_INSTALLER: ${{ vars.MT5_B2_INSTALLER }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install MetaTrader 5 (Exness build)
+      - name: Install MetaTrader 5 (broker build)
         shell: pwsh
         run: |
+          if ($env:BROKER -notin @('exness', 'b2')) { throw "Unknown broker '$env:BROKER'" }
           $url = "https://download.mql5.com/cdn/web/exness.technologies.ltd/mt5/exness5setup.exe"
-          $setup = "$env:RUNNER_TEMP\exness5setup.exe"
+          if ($env:BROKER -eq 'b2') {
+            # Как в backtest.yml: MT5_B2_INSTALLER (переменная, не секрет) или общий установщик MetaQuotes.
+            $url = "https://download.mql5.com/cdn/web/metaquotes.software.corp/mt5/mt5setup.exe"
+            if ($env:B2_INSTALLER) { $url = $env:B2_INSTALLER }
+            if ($url -notmatch '^https://download\.mql5\.com/cdn/web/[A-Za-z0-9._-]+/mt5/[A-Za-z0-9._-]+\.exe$') {
+              throw "MT5_B2_INSTALLER must be a download.mql5.com/cdn/web/<company>/mt5/<file>.exe link"
+            }
+          }
+          Write-Host "Broker: $env:BROKER"
+          $setup = "$env:RUNNER_TEMP\mt5setup-$env:BROKER.exe"
           Invoke-WebRequest -Uri $url -OutFile $setup -ErrorAction Stop
           $sig = Get-AuthenticodeSignature $setup
           Write-Host "Installer signature: $($sig.Status) | $($sig.SignerCertificate.Subject)"
@@ -139,14 +160,16 @@ jobs:
       - name: First login (terminal update and symbol sync)
         shell: pwsh
         env:
-          MT5_LOGIN: ${{ secrets.MT5_LOGIN }}
-          MT5_PASSWORD: ${{ secrets.MT5_PASSWORD }}
-          MT5_SERVER: ${{ secrets.MT5_SERVER }}
+          MT5_LOGIN: ${{ github.event.inputs.broker == 'b2' && secrets.MT5_B2_LOGIN || (github.event.inputs.broker != 'b2' && secrets.MT5_LOGIN || '') }}
+          MT5_PASSWORD: ${{ github.event.inputs.broker == 'b2' && secrets.MT5_B2_PASSWORD || (github.event.inputs.broker != 'b2' && secrets.MT5_PASSWORD || '') }}
+          MT5_SERVER: ${{ github.event.inputs.broker == 'b2' && secrets.MT5_B2_SERVER || (github.event.inputs.broker != 'b2' && secrets.MT5_SERVER || '') }}
         run: |
           foreach ($secret in @($env:MT5_LOGIN, $env:MT5_SERVER)) {
             if ($secret -and $secret -match '^[A-Za-z0-9._@\-]+$') { Write-Host "::add-mask::$secret" }
           }
-          if (-not $env:MT5_LOGIN -or -not $env:MT5_PASSWORD -or -not $env:MT5_SERVER) { throw "MT5_LOGIN / MT5_PASSWORD / MT5_SERVER secrets are not set" }
+          $names = "MT5_LOGIN / MT5_PASSWORD / MT5_SERVER"
+          if ($env:BROKER -eq 'b2') { $names = "MT5_B2_LOGIN / MT5_B2_PASSWORD / MT5_B2_SERVER" }
+          if (-not $env:MT5_LOGIN -or -not $env:MT5_PASSWORD -or -not $env:MT5_SERVER) { throw "$names secrets are not set" }
           $ini = "$env:RUNNER_TEMP\login.ini"
           try {
             @("[Common]", "Login=$env:MT5_LOGIN", "Password=$env:MT5_PASSWORD", "Server=$env:MT5_SERVER",
@@ -185,9 +208,9 @@ jobs:
       - name: Export ticks
         shell: pwsh
         env:
-          MT5_LOGIN: ${{ secrets.MT5_LOGIN }}
-          MT5_PASSWORD: ${{ secrets.MT5_PASSWORD }}
-          MT5_SERVER: ${{ secrets.MT5_SERVER }}
+          MT5_LOGIN: ${{ github.event.inputs.broker == 'b2' && secrets.MT5_B2_LOGIN || (github.event.inputs.broker != 'b2' && secrets.MT5_LOGIN || '') }}
+          MT5_PASSWORD: ${{ github.event.inputs.broker == 'b2' && secrets.MT5_B2_PASSWORD || (github.event.inputs.broker != 'b2' && secrets.MT5_PASSWORD || '') }}
+          MT5_SERVER: ${{ github.event.inputs.broker == 'b2' && secrets.MT5_B2_SERVER || (github.event.inputs.broker != 'b2' && secrets.MT5_SERVER || '') }}
         run: |
           foreach ($secret in @($env:MT5_LOGIN, $env:MT5_SERVER)) {
             if ($secret -and $secret -match '^[A-Za-z0-9._@\-]+$') { Write-Host "::add-mask::$secret" }
@@ -250,9 +273,9 @@ jobs:
         id: package
         shell: pwsh
         env:
-          MT5_LOGIN: ${{ secrets.MT5_LOGIN }}
-          MT5_PASSWORD: ${{ secrets.MT5_PASSWORD }}
-          MT5_SERVER: ${{ secrets.MT5_SERVER }}
+          MT5_LOGIN: ${{ github.event.inputs.broker == 'b2' && secrets.MT5_B2_LOGIN || (github.event.inputs.broker != 'b2' && secrets.MT5_LOGIN || '') }}
+          MT5_PASSWORD: ${{ github.event.inputs.broker == 'b2' && secrets.MT5_B2_PASSWORD || (github.event.inputs.broker != 'b2' && secrets.MT5_PASSWORD || '') }}
+          MT5_SERVER: ${{ github.event.inputs.broker == 'b2' && secrets.MT5_B2_SERVER || (github.event.inputs.broker != 'b2' && secrets.MT5_SERVER || '') }}
         run: |
           foreach ($secret in @($env:MT5_LOGIN, $env:MT5_SERVER)) {
             if ($secret -and $secret -match '^[A-Za-z0-9._@\-]+$') { Write-Host "::add-mask::$secret" }
@@ -286,7 +309,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: ticks-${{ env.TICK_SYMBOL }}-${{ env.TICK_FROM }}-${{ env.TICK_TO }}
+          name: ${{ env.BROKER != 'exness' && format('ticks-{0}-{1}-{2}-{3}', env.BROKER, env.TICK_SYMBOL, env.TICK_FROM, env.TICK_TO) || format('ticks-{0}-{1}-{2}', env.TICK_SYMBOL, env.TICK_FROM, env.TICK_TO) }}
           path: tick-artifact
           retention-days: 90
           compression-level: 1
@@ -299,7 +322,7 @@ jobs:
         run: |
           $out = Join-Path $env:GITHUB_WORKSPACE "tick-artifact"
           $lines = New-Object System.Collections.Generic.List[string]
-          $lines.Add("# Tick export $($env:TICK_SYMBOL)")
+          $lines.Add("# Tick export $($env:TICK_SYMBOL) ($($env:BROKER))")
           $lines.Add("")
           $lines.Add("Range ``$($env:TICK_FROM)`` .. ``$($env:TICK_TO)``, gap threshold $($env:TICK_GAP) min.")
           $lines.Add("")
@@ -360,6 +383,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "tick-archive/{0}/{1}_{2}/r{3}" -f $env:TICK_SYMBOL, $env:TICK_FROM, $env:TICK_TO, $env:GITHUB_RUN_ID
+          if ($env:BROKER -ne 'exness') { $tag = "tick-archive/{0}/{1}/{2}_{3}/r{4}" -f $env:BROKER, $env:TICK_SYMBOL, $env:TICK_FROM, $env:TICK_TO, $env:GITHUB_RUN_ID }
           $notes = "$env:RUNNER_TEMP\tick-release-notes.md"
           @(
             "Real ticks $env:TICK_SYMBOL $env:TICK_FROM .. $env:TICK_TO.",

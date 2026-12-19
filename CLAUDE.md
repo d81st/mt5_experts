@@ -13,6 +13,8 @@
 - Тестер MT5 — GitHub Actions `backtest.yml` (вход `only=<конфиг>`), результаты — в ветке
   `tester-results`. Конфиги — `tester/*.json`, инструменты — `tester/tools/`, выводы —
   `tester/results/`, план — `docs/backlog.md`.
+- Второй брокер (2026-12-19): `backtest.yml` и `export-ticks.yml` с входом `broker=b2` берут секреты
+  `MT5_B2_LOGIN` / `MT5_B2_PASSWORD` / `MT5_B2_SERVER` (владелец вводит их сам в GitHub), см. `docs/second-broker.md`.
 
 ## Как владелец работает над новыми идеями (со слов владельца, 2026-11-24 — 2026-12-02)
 
