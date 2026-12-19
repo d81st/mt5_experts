@@ -45,6 +45,8 @@ SLS = ["zone", "ext"]
 EXITS = ["liq", "tp3", "tp5"]
 D1S = ["off", "struct"]
 LIQS = [2, 8]        # сила пивота ликвидности в переборе
+SMTS = ["off"]       # с --partner: off / on (расхождение с парной валютой)
+K = 1.0              # масштаб долларовых отступов к цене символа (золото — 1)
 LOOK = 60          # баров рабочего ТФ: срок жизни пивота и окно поиска цели
 MSS_WAIT = 30      # баров от X до слома
 ORDER_MIN = 60     # минут жизни лимитки
@@ -162,10 +164,11 @@ def scan(m1, minutes, zones):
             if not kz[j] or not active:
                 j += 1
                 continue
-            swept = [p for p, b in active if l[j] < p]
+            swept = [(p, b) for p, b in active if l[j] < p]
             if not swept:
                 j += 1
                 continue
+            lvl_b = max(swept)[1]           # снятый уровень — ближний к цене
             active = [(p, b) for p, b in active if l[j] >= p]
             m = j
             k = j
@@ -193,7 +196,7 @@ def scan(m1, minutes, zones):
             bear = [b for b in range(max(m - 5, 0), q) if c[b] < o[b]]
             X = l[m]
             tgt = h[max(m - LOOK, 0):m].max()
-            s = dict(side=side, t_x=t[m], place=t[place] + step, X=side * X, tgt=side * tgt,
+            s = dict(side=side, t_x=t[m], t_lvl=t[lvl_b], place=t[place] + step, X=side * X, tgt=side * tgt,
                      fvg_top=side * l[q], fvg_bot=side * h[q - 2], close=side * c[place], tf=minutes)
             if bear:
                 b = bear[-1]
@@ -204,6 +207,32 @@ def scan(m1, minutes, zones):
     return out
 
 
+class Partner:
+    """Парный символ для SMT: минутные хаи и лои."""
+
+    def __init__(self, path):
+        d = pd.read_csv(path, usecols=["time", "high", "low"])
+        d["time"] = pd.to_datetime(d["time"], format="%Y.%m.%d %H:%M")
+        d = d[d["time"] < "2026-10-16"]
+        self.t = d["time"].to_numpy()
+        self.h, self.l = d["high"].to_numpy(float), d["low"].to_numpy(float)
+
+    def _ext(self, t0, t1, side):
+        a, b = np.searchsorted(self.t, t0), np.searchsorted(self.t, t1, side="right")
+        if b <= a:
+            return np.nan
+        return self.l[a:b].min() if side == 1 else self.h[a:b].max()
+
+    def smt(self, s, minutes, L):
+        """Покупка: основной символ снял свой минимум, а парный свой (в то же время) — нет."""
+        w = np.timedelta64(minutes * L, "m")
+        lvl = self._ext(s["t_lvl"] - w, s["t_lvl"] + w, s["side"])
+        now = self._ext(s["t_x"] - np.timedelta64(2 * minutes, "m"), s["t_x"] + np.timedelta64(2 * minutes, "m"), s["side"])
+        if not (np.isfinite(lvl) and np.isfinite(now)):
+            return False
+        return bool(now > lvl) if s["side"] == 1 else bool(now < lvl)
+
+
 def levels(s, en, sl):
     """(вход, стоп) в реальных ценах или None."""
     d = s["side"]
@@ -211,11 +240,11 @@ def levels(s, en, sl):
         if "ob_open" not in s:
             return None
         entry = s["ob_open"]
-        zstop = s["ob_mt"] - d * 0.1
+        zstop = s["ob_mt"] - d * 0.1 * K
     else:
         entry = s["fvg_top"]
-        zstop = s["fvg_bot"] - d * 0.1
-    xstop = s["X"] - d * 0.2
+        zstop = s["fvg_bot"] - d * 0.1 * K
+    xstop = s["X"] - d * 0.2 * K
     stop = xstop if sl == "ext" else (zstop if d * (zstop - xstop) > 0 else xstop)
     if d * (s["close"] - entry) <= 0 or d * (entry - stop) <= 0:
         return None
@@ -233,6 +262,7 @@ def simulate(P, s, en, sl, ex):
     if f0 >= f1:
         return None
     h, l = P.h[f0:f1], P.l[f0:f1]
+    SPREAD = C.SPREAD
     if d == 1:
         fill = l + SPREAD <= entry
         dead = (l <= stop) | (h >= s["tgt"])
@@ -322,7 +352,7 @@ def calibrate(P, m1, zones, calib_path, out_path=None):
     return df
 
 
-def run_grid(P, m1, zones, rng, out=None, trades=None):
+def run_grid(P, m1, zones, rng, out=None, trades=None, partner=None, zs_out=None):
     st, _, _ = C.day_series(P, P.df)
     mk = C.Monkey(P, rng)
     res, zs, alltr = [], [], []
@@ -331,7 +361,10 @@ def run_grid(P, m1, zones, rng, out=None, trades=None):
         LIQ_L = lq
         tn = f"{tn0}|L{lq}"
         ss = scan(m1, tm, zones)
-        print(f"# {tn}: сетапов {len(ss)}, в зоне старшего ТФ {sum(s['htf'] for s in ss)}", flush=True)
+        for x in ss:
+            x["smt"] = partner.smt(x, tm, lq) if partner is not None else False
+        print(f"# {tn}: сетапов {len(ss)}, в зоне старшего ТФ {sum(s['htf'] for s in ss)}, "
+              f"с SMT {sum(s['smt'] for s in ss)}", flush=True)
         sims = {}
         for en, sl, ex in itertools.product(ENS, SLS, EXITS):
             lst = []
@@ -340,11 +373,13 @@ def run_grid(P, m1, zones, rng, out=None, trades=None):
                 if x is not None:
                     lst.append((s, x))
             sims[(en, sl, ex)] = lst
-        for htf, en, sl, ex, d1 in itertools.product(HTF, ENS, SLS, EXITS, D1S):
-            name = f"{tn}|{htf}|{en}|{sl}|{ex}|{d1}"
+        for htf, en, sl, ex, d1, smt in itertools.product(HTF, ENS, SLS, EXITS, D1S, SMTS):
+            name = f"{tn}|{htf}|{en}|{sl}|{ex}|{d1}" + (f"|smt-{smt}" if partner is not None else "")
             rows = []
             for s, x in sims[(en, sl, ex)]:
                 if htf == "on" and not s["htf"]:
+                    continue
+                if smt == "on" and not s["smt"]:
                     continue
                 f = x[0]
                 per = P.period[f]
@@ -377,6 +412,8 @@ def run_grid(P, m1, zones, rng, out=None, trades=None):
                 alltr.append(dict(combo=name, time=P.t[x[0]], side=x[2], entry=x[3], sd=x[4], R=x[5], ex=x[7]))
         print(f"# {tn}: готово", flush=True)
     zmax = np.nanmax(np.vstack(zs), axis=0)
+    if zs_out:
+        np.save(zs_out, zmax)          # максимум z случайных — для общей поправки по нескольким символам
     for r in res:
         if "z" in r and np.isfinite(r["z"]):
             r["p_max"] = float((zmax >= r["z"]).mean())
@@ -401,13 +438,34 @@ def main():
     ap.add_argument("--calib-out", default=None)
     ap.add_argument("--out", default=None)
     ap.add_argument("--trades", default=None)
+    ap.add_argument("--partner", default=None, help="минутки парного символа для SMT")
+    ap.add_argument("--tfs", default="M1,M3,M5")
+    ap.add_argument("--zs-out", default=None)
     args = ap.parse_args()
+    global TFS, SMTS, K
+    TFS = {k: v for k, v in TFS.items() if k in args.tfs.split(",")}
+    head = open(args.bars).readline()
+    if "XAU" not in os.path.basename(args.bars):
+        # другой символ: спред — медиана с 2024, отступы и минимальный стоп — по цене (как other_symbols.py)
+        point = float(head.strip().split("point=")[1])
+        raw = pd.read_csv(args.bars, usecols=["time", "close", "spread"])
+        price24 = raw.loc[raw.time.str.startswith("2024"), "close"].median()
+        K = price24 / 2350.0
+        C.SPREAD = float(raw.loc[raw.time >= "2024", "spread"].median() * point)
+        C.MIN_STOP = 1.0 * K
+        FS.SWAP_LONG = 0.0
+        print(f"# масштаб K = {K:.6g}, спред {C.SPREAD:.6g}, минимальный стоп {C.MIN_STOP:.6g}, своп не учитывается")
+    partner = Partner(args.partner) if args.partner else None
+    if partner is not None:
+        SMTS = ["off", "on"]
     P, m1 = load(args.bars)
+    if P.t.max() >= np.datetime64("2026-10-16"):
+        raise SystemExit("в данных остался холдаут")
     zones = Zones(m1)
     if args.calib:
         calibrate(P, m1, zones, args.calib, args.calib_out)
         return
-    run_grid(P, m1, zones, np.random.default_rng(args.seed), args.out, args.trades)
+    run_grid(P, m1, zones, np.random.default_rng(args.seed), args.out, args.trades, partner, args.zs_out)
 
 
 if __name__ == "__main__":
