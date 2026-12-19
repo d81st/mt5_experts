@@ -50,6 +50,7 @@ D1S = ["struct", "ict", "off"]
 WINS = ["07-20", "kz"]
 EXITS = ["tp2", "tp3", "liq"]
 SL_BUF = 0.2
+STOP = "ext"       # ext — за экстремумом свипа (как 2026-12-14); zone — за дальним краем FVG
 
 
 def d1_ict(D1):
@@ -107,8 +108,9 @@ def setups_mtf(P, m1, htf, ltf, ny_hour):
                      min_place=int(np.searchsorted(t, s["place"].to_datetime64())) - 1)
         if r is None:
             continue
-        j_place, ce, X, _ = r
-        out.append(dict(s, place=t[j_place] + pd.Timedelta(minutes=ltf), ce=side * ce, X=side * X))
+        j_place, ce, X, far = r
+        out.append(dict(s, place=t[j_place] + pd.Timedelta(minutes=ltf), ce=side * ce, X=side * X,
+                        far=side * far))
     return out
 
 
@@ -164,7 +166,8 @@ def setups_tf(P, m1, tfmin, ny_hour, closeback=False):
                     tg = [g[blk[0]] for g in tgt]
                     out.append(dict(day=dkey[blk[0]], side=side, lv=lname, win=wname, tf=tfmin,
                                     place=end_time[j_place], until=end_time[blk[-1]],
-                                    ce=side * ce, X=side * X, tg=[side * x for x in tg if np.isfinite(x)]))
+                                    ce=side * ce, X=side * X, far=side * far,
+                                    tg=[side * x for x in tg if np.isfinite(x)]))
     return out
 
 
@@ -237,6 +240,8 @@ def simulate(P, s, ex):
     if f0 >= f1:
         return None
     sl = s["X"] - d * SL_BUF
+    if STOP == "zone":                 # короткий стоп за дальним краем FVG (идея 3 scalping_lab)
+        sl = max(sl, s["far"] - 0.1) if d == 1 else min(sl, s["far"] + 0.1)
     h, l = P.h[f0:f1], P.l[f0:f1]
     if d == 1:
         fill = l + SPREAD <= s["ce"]
@@ -279,7 +284,12 @@ def main():
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--out", default=None)
     ap.add_argument("--trades", default=None)
+    ap.add_argument("--stop", default="ext", choices=["ext", "zone"])
+    ap.add_argument("--exits", default="tp2,tp3,liq")
     args = ap.parse_args()
+    global STOP, EXITS
+    STOP = args.stop
+    EXITS = args.exits.split(",")
     rng = np.random.default_rng(args.seed)
     P = FS.Path(args.bars, start="2023-01-01")
     m1 = P.df.set_index("time")[["open", "high", "low", "close"]]
