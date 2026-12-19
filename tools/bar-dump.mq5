@@ -11,6 +11,7 @@
 input string          Symbols   = "";            // Символы через запятую (пусто — символ теста)
 input ENUM_TIMEFRAMES Timeframe = PERIOD_M5;
 input datetime        DumpFrom  = D'1970.01.01'; // С какой даты (по умолчанию — вся история теста)
+input bool            ListSymbols = false;     // Записать symbols_info.csv: золото/металлы брокера и их спецификация
 
 bool DumpSymbol(const string sym)
   {
@@ -42,6 +43,41 @@ bool DumpSymbol(const string sym)
    return true;
   }
 
+// Список символов брокера с золотом/металлами и их спецификацией (для второго брокера: как называется золото,
+// размер контракта, шаг цены). Номер счёта и сервер не пишутся — только название компании.
+void ListBrokerSymbols()
+  {
+   const int h = FileOpen("symbols_info.csv", FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_COMMON);
+   if(h == INVALID_HANDLE)
+      return;
+   FileWriteString(h, "company=" + AccountInfoString(ACCOUNT_COMPANY) + "\r\n");
+   FileWriteString(h, "test_symbol=" + _Symbol + "\r\n");
+   FileWriteString(h, "name,path,digits,point,contract_size,volume_min,volume_step,spread,calc_mode,currency_profit\r\n");
+   const int n = SymbolsTotal(false);
+   for(int i = 0; i < n; i++)
+     {
+      const string s = SymbolName(i, false);
+      string u = s;
+      StringToUpper(u);
+      const string path = SymbolInfoString(s, SYMBOL_PATH);
+      string up = path;
+      StringToUpper(up);
+      if(StringFind(u, "XAU") < 0 && StringFind(u, "GOLD") < 0 && StringFind(up, "METAL") < 0)
+         continue;
+      FileWriteString(h, StringFormat("%s,%s,%d,%s,%s,%s,%s,%d,%d,%s\r\n", s, path,
+                                      (int)SymbolInfoInteger(s, SYMBOL_DIGITS),
+                                      DoubleToString(SymbolInfoDouble(s, SYMBOL_POINT), 8),
+                                      DoubleToString(SymbolInfoDouble(s, SYMBOL_TRADE_CONTRACT_SIZE), 2),
+                                      DoubleToString(SymbolInfoDouble(s, SYMBOL_VOLUME_MIN), 2),
+                                      DoubleToString(SymbolInfoDouble(s, SYMBOL_VOLUME_STEP), 2),
+                                      (int)SymbolInfoInteger(s, SYMBOL_SPREAD),
+                                      (int)SymbolInfoInteger(s, SYMBOL_TRADE_CALC_MODE),
+                                      SymbolInfoString(s, SYMBOL_CURRENCY_PROFIT)));
+     }
+   FileWriteString(h, StringFormat("symbols_total=%d\r\n", n));
+   FileClose(h);
+  }
+
 int OnInit()
   {
    // Другие символы: включаем и запрашиваем историю заранее, чтобы к концу прогона она была загружена.
@@ -65,6 +101,8 @@ void OnTick()
 
 void OnDeinit(const int reason)
   {
+   if(ListSymbols)
+      ListBrokerSymbols();
    string list[];
    const string src = (Symbols == "") ? _Symbol : Symbols;
    const int k = StringSplit(src, ',', list);
