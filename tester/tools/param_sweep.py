@@ -258,7 +258,7 @@ class AData:
             er = np.abs(c - np.roll(c, 20)) / np.where(path > 0, path, np.nan)
             er[:20] = np.nan
             s = pd.Series(er >= 0.3, index=self.D1.index + pd.Timedelta("1D"))
-            self.cache[key] = s.reindex(self.F.t + pd.Timedelta("1h"), method="ffill").fillna(False).to_numpy()
+            self.cache[key] = s.reindex(self.F.t + pd.Timedelta("1h"), method="ffill").fillna(False).to_numpy().astype(bool)
         return self.cache[key]
 
 
@@ -670,6 +670,7 @@ def main():
             continue
         seen.add(key)
         df = fn(v)
+        df = df[pd.DatetimeIndex(df["t"]) >= lo]          # 2014–2016 у H1 — только прогрев
         st = stats(df, periods)
         res.append(dict(stage=stage, v=v, st=st, m=monthly(df, months)))
         if k % 25 == 0 or args.only_base:

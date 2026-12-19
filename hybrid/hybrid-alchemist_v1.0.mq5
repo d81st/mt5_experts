@@ -4,7 +4,8 @@
 //|  — закрытие выше/ниже SMA, HMA растёт/падает, CCI за ±порогом,   |
 //|  старший ТФ выше/ниже EMA (Triggers/AlchemistSignal). Вход по    |
 //|  рынку на открытии следующего бара. Выходы (переключаемые):      |
-//|   • через ExitBars баров (по умолчанию 12 на H1 — как на отсеве); |
+//|   • через ExitBars баров (по умолчанию 24 на H1, только покупки —  |
+//|     как у кандидата long x24; до 2026-12-19 — 12, обе стороны);   |
 //|   • защитный стоп StopAtrMult × ATR (от него считается лот);     |
 //|   • по встречному сигналу;                                        |
 //|   • трейлинг (выключен).                                          |
@@ -64,10 +65,10 @@ input double          CciLevel         = 100;     // Покупка: CCI > +ур
 input bool            UseHtf           = true;    // Старший ТФ: закрытие выше/ниже EMA
 input ENUM_TIMEFRAMES HtfTimeframe     = PERIOD_H4;
 input int             HtfEmaPeriod     = 50;
-input ENUM_ALCH_SIDE  TradeSide        = ALCH_SIDE_BOTH;
+input ENUM_ALCH_SIDE  TradeSide        = ALCH_SIDE_LONG;  // До 2026-12-19 по умолчанию — обе стороны
 
 input group "── Выход ──"
-input int    ExitBars       = 12;     // Закрыть через N баров рабочего ТФ (0 = выкл.)
+input int    ExitBars       = 24;     // Закрыть через N баров рабочего ТФ (0 = выкл.; до 2026-12-19 — 12)
 input bool   ExitOnOpposite = false;  // Закрыть по встречному сигналу
 input int    AtrPeriod      = 14;
 input double StopAtrMult    = 3.0;    // Стоп = N × ATR от входа (от него считается лот)

@@ -14,7 +14,9 @@
   "leverage": 2000,
   "inputs": {
     "RiskPercent": 1.0,
-    "StopAtrMult": 30.0
+    "StopAtrMult": 30.0,
+    "TradeSide": 0,
+    "ExitBars": 12
   },
   "variants": [
     {

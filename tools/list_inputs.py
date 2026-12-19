@@ -117,7 +117,7 @@ DESCR = {
 }
 
 STATUS = {
-    "hybrid-alchemist_v1.0": "кандидат: предрегистрирован вариант long x24 (`research/demo-forward/candidate-long24.set`: TradeSide=long, ExitBars=24), в коде по умолчанию — обе стороны и выход через 12 баров; ждёт холдаута",
+    "hybrid-alchemist_v1.0": "кандидат: предрегистрирован вариант long x24 (`research/demo-forward/candidate-long24.set`: TradeSide=long, ExitBars=24), с 2026-12-19 умолчания кода совпадают с ним (раньше — обе стороны, 12 баров); ждёт холдаута",
     "hybrid-asia-breakout_v1.1": "кандидат: тейк 5R предрегистрирован, ждёт холдаута; на 2017–2024 не подтвердился",
     "hybrid-fibo-day_v1.0": "не прошёл: PF < 1 почти во всех вариантах (`tester/results/hybrids.md`, `wick-confirm.md`)",
     "hybrid-fibo-pattern_v1.0": "не прошёл (`tester/results/hybrids.md`)",

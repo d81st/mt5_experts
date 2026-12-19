@@ -8,7 +8,7 @@
 
 | Бот | Параметров | Статус |
 |---|---:|---|
-| `hybrid-alchemist_v1.0` | 46 | кандидат: предрегистрирован вариант long x24 (`research/demo-forward/candidate-long24.set`: TradeSide=long, ExitBars=24), в коде по умолчанию — обе стороны и выход через 12 баров; ждёт холдаута |
+| `hybrid-alchemist_v1.0` | 46 | кандидат: предрегистрирован вариант long x24 (`research/demo-forward/candidate-long24.set`: TradeSide=long, ExitBars=24), с 2026-12-19 умолчания кода совпадают с ним (раньше — обе стороны, 12 баров); ждёт холдаута |
 | `hybrid-asia-breakout_v1.1` | 32 | кандидат: тейк 5R предрегистрирован, ждёт холдаута; на 2017–2024 не подтвердился |
 | `hybrid-fibo-day_v1.0` | 57 | не прошёл: PF < 1 почти во всех вариантах (`tester/results/hybrids.md`, `wick-confirm.md`) |
 | `hybrid-fibo-pattern_v1.0` | 71 | не прошёл (`tester/results/hybrids.md`) |
@@ -22,7 +22,7 @@
 
 ## hybrid-alchemist_v1.0
 
-Статус: кандидат: предрегистрирован вариант long x24 (`research/demo-forward/candidate-long24.set`: TradeSide=long, ExitBars=24), в коде по умолчанию — обе стороны и выход через 12 баров; ждёт холдаута.
+Статус: кандидат: предрегистрирован вариант long x24 (`research/demo-forward/candidate-long24.set`: TradeSide=long, ExitBars=24), с 2026-12-19 умолчания кода совпадают с ним (раньше — обе стороны, 12 баров); ждёт холдаута.
 
 | Группа | Параметр | Тип | По умолчанию | Что делает |
 |---|---|---|---|---|
@@ -36,8 +36,8 @@
 | Сигнал | `UseHtf` | bool | `true` | Старший ТФ: закрытие выше/ниже EMA |
 | Сигнал | `HtfTimeframe` | ENUM_TIMEFRAMES | `PERIOD_H4` | Старший таймфрейм для фильтра EMA |
 | Сигнал | `HtfEmaPeriod` | int | `50` | Период EMA на старшем таймфрейме |
-| Сигнал | `TradeSide` | ENUM_ALCH_SIDE | `ALCH_SIDE_BOTH` | Стороны: покупки и продажи / только покупки / только продажи |
-| Выход | `ExitBars` | int | `12` | Закрыть через N баров рабочего ТФ (0 = выкл.) |
+| Сигнал | `TradeSide` | ENUM_ALCH_SIDE | `ALCH_SIDE_LONG` | До 2026-12-19 по умолчанию — обе стороны |
+| Выход | `ExitBars` | int | `24` | Закрыть через N баров рабочего ТФ (0 = выкл.; до 2026-12-19 — 12) |
 | Выход | `ExitOnOpposite` | bool | `false` | Закрыть по встречному сигналу |
 | Выход | `AtrPeriod` | int | `14` | Период ATR для стопа |
 | Выход | `StopAtrMult` | double | `3.0` | Стоп = N × ATR от входа (от него считается лот) |

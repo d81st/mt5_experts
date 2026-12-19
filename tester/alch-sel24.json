@@ -13,7 +13,9 @@
   "currency": "USD",
   "leverage": 2000,
   "inputs": {
-    "RiskPercent": 1.0
+    "RiskPercent": 1.0,
+    "TradeSide": 0,
+    "ExitBars": 12
   },
   "variants": [
     {

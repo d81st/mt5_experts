@@ -1,0 +1,37 @@
+{
+  "expert": "hybrid/hybrid-asia-breakout_v1.1",
+  "symbols": [
+    "XAUUSDm",
+    "XAUUSD"
+  ],
+  "period": "M1",
+  "delay": 200,
+  "deposit": 10000,
+  "currency": "USD",
+  "leverage": 2000,
+  "from": "2024.01.02",
+  "to": "2026.10.16",
+  "model": 1,
+  "inputs": {
+    "RiskPercent": 1.0
+  },
+  "note": "Сверка перебора параметров (docs/prereg/2026-12-19-param-sweep.md): база 5R и лучший по t вариант",
+  "variants": [
+    {
+      "name": "base-5r",
+      "inputs": {
+        "RiskReward": 5,
+        "MaxHoldHours": 120,
+        "EntryEndHour": 11
+      }
+    },
+    {
+      "name": "entry-end-12",
+      "inputs": {
+        "RiskReward": 5,
+        "MaxHoldHours": 120,
+        "EntryEndHour": 12
+      }
+    }
+  ]
+}
