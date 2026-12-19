@@ -112,8 +112,8 @@ jobs:
           if ($env:BROKER -notin @('exness', 'b2')) { throw "Unknown broker '$env:BROKER'" }
           $url = "https://download.mql5.com/cdn/web/exness.technologies.ltd/mt5/exness5setup.exe"
           if ($env:BROKER -eq 'b2') {
-            # Как в backtest.yml: MT5_B2_INSTALLER (переменная, не секрет) или общий установщик MetaQuotes.
-            $url = "https://download.mql5.com/cdn/web/metaquotes.software.corp/mt5/mt5setup.exe"
+            # Как в backtest.yml: MT5_B2_INSTALLER (переменная, не секрет) или установщик IC Markets.
+            $url = "https://download.mql5.com/cdn/web/18040/mt5/icmarketssc5setup.exe"   # b2 = IC Markets (2026-12-19)
             if ($env:B2_INSTALLER) { $url = $env:B2_INSTALLER }
             if ($url -notmatch '^https://download\.mql5\.com/cdn/web/[A-Za-z0-9._-]+/mt5/[A-Za-z0-9._-]+\.exe$') {
               throw "MT5_B2_INSTALLER must be a download.mql5.com/cdn/web/<company>/mt5/<file>.exe link"

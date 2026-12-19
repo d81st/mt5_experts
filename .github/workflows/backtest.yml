@@ -45,8 +45,8 @@ jobs:
           $url = "https://download.mql5.com/cdn/web/exness.technologies.ltd/mt5/exness5setup.exe"
           if ($env:BROKER -eq 'b2') {
             # Установщик второго брокера: переменная репозитория MT5_B2_INSTALLER (не секрет)
-            # или общий установщик MetaQuotes. Только download.mql5.com и только с верной подписью.
-            $url = "https://download.mql5.com/cdn/web/metaquotes.software.corp/mt5/mt5setup.exe"
+            # или установщик IC Markets. Только download.mql5.com и только с верной подписью.
+            $url = "https://download.mql5.com/cdn/web/18040/mt5/icmarketssc5setup.exe"   # b2 = IC Markets (2026-12-19)
             if ($env:B2_INSTALLER) { $url = $env:B2_INSTALLER }
             if ($url -notmatch '^https://download\.mql5\.com/cdn/web/[A-Za-z0-9._-]+/mt5/[A-Za-z0-9._-]+\.exe$') {
               throw "MT5_B2_INSTALLER must be a download.mql5.com/cdn/web/<company>/mt5/<file>.exe link"
