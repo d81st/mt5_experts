@@ -32,7 +32,7 @@ def macro(fx, fred, days):
         d = pd.read_csv(f"{fx}/bars_{s}_D1.csv", usecols=["time", "close"])
         return pd.Series(d.close.to_numpy(), pd.to_datetime(d.time, format="%Y.%m.%d %H:%M").dt.normalize())
     w = dict(EURUSD=-.576, USDJPY=.136, GBPUSD=-.119, USDCHF=.036)      # 87 % веса DXY; знак изменения
-    q = pd.concat({s: np.log(bars(s)) for s in w}, axis=1).dropna()
+    q = pd.concat({s: np.log(bars(s)) for s in w}, axis=1, sort=True).dropna()
     q = q[(q.index < "2026-10-16") & (q.index.dayofweek < 5)]
     dxy = sum(q[s] * v for s, v in w.items())
     usd = -np.sign(dxy.diff(20)).dropna()                       # доллар падает — за золото
@@ -183,11 +183,11 @@ def main():
         p = [(combos.index((e, ("И", tuple(sorted(s[1] + (x,)))))), combos.index((e, s))) for e, s in combos
              if s[0] == "И" and x not in s[1]]
         p = [(u, v) for u, v in p if ok[u] and ok[v]]
-        df = [sc[u] - sc[v] for u, v in p]; print(f"   {FILT[x]:14s} {np.mean(df):+.2f} (лучше в {np.mean(np.array(df) > 0):.0%} из {len(p)} пар)")
+        df = [sc[u] - sc[v] for u, v in p]; print(f"   {FILT[x]:14s} {np.mean(df):+.2f} (лучше в {np.mean(np.array(df) > 0):.1%} из {len(p)} пар)")
     for x in range(3):
         p = [(combos.index((tuple(sorted(e + (x,))), s)), combos.index((e, s))) for e, s in combos if x not in e]
         p = [(u, v) for u, v in p if ok[u] and ok[v]]
-        df = [sc[u] - sc[v] for u, v in p]; print(f"   вход {ENTR[x]:12s} {np.mean(df):+.2f} (лучше в {np.mean(np.array(df) > 0):.0%} из {len(p)} пар)")
+        df = [sc[u] - sc[v] for u, v in p]; print(f"   вход {ENTR[x]:12s} {np.mean(df):+.2f} (лучше в {np.mean(np.array(df) > 0):.1%} из {len(p)} пар)")
     print("\nЧисло фильтров «И» у Alchemist → средний Шарп, итог, сделок:")
     for r in range(7):
         j = [i for i, (e, s) in enumerate(combos) if e == (0,) and s[0] == "И" and len(s[1]) == r]
