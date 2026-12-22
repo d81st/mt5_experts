@@ -31,7 +31,7 @@ def macro(fx, fred, days):
     def bars(s):
         d = pd.read_csv(f"{fx}/bars_{s}_D1.csv", usecols=["time", "close"])
         return pd.Series(d.close.to_numpy(), pd.to_datetime(d.time, format="%Y.%m.%d %H:%M").dt.normalize())
-    w = dict(EURUSD=-.576, USDJPY=.136, GBPUSD=-.119, USDCAD=.091, USDSEK=.042, USDCHF=.036)
+    w = dict(EURUSD=-.576, USDJPY=.136, GBPUSD=-.119, USDCHF=.036)      # 87 % веса DXY; знак изменения
     q = pd.concat({s: np.log(bars(s)) for s in w}, axis=1).dropna()
     q = q[(q.index < "2026-10-16") & (q.index.dayofweek < 5)]
     dxy = sum(q[s] * v for s, v in w.items())
