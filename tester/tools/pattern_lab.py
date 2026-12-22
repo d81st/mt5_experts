@@ -173,6 +173,16 @@ def main():
     vi = gap[1:] & ((top[1:] - bot[:-1] > .05 * atr[1:]) | (top[:-1] - bot[1:] > .05 * atr[1:]))
     print(f"баров {ok.sum()}, издержки {cost:.3f} ATR, |t| 95 % случайного максимума {np.quantile(mx, .95):.2f}, "
           f"volume imbalance: {vi.sum()}")
+    # контроль линейки (вне 88 тестов): сигнал Alchemist, покупки по D1
+    up, dn = S.h4_filter(d, F)
+    ia = np.array([x - 1 for x, s_ in S.alch_signals(F, up, dn, 200, 21, 100, cc=S.cci(F, 20)) if s_ == 1])
+    ia = ia[ok[ia] & (d1[ia] == 1)]
+    for lab, cells in (("та же сторона D1", [year, F.hour, d1]), ("без знания D1", [year, F.hour])):
+        for q, hz in enumerate(HZ[1:], 1):
+            b = pd.Series(fwd[:, q]).groupby([pd.Series(x) for x in cells]).transform("mean").to_numpy()
+            e = fwd[ia, q] - b[ia]; g = np.isfinite(e); ms = np.bincount(mi[ia][g], e[g]); o_ = year[ia][g] < 2023
+            print(f"контроль Alchemist, {lab}, {hz} ч: {e[g].mean():+.3f} (2017-22 {e[g][o_].mean():+.3f}, "
+                  f"2023-26 {e[g][~o_].mean():+.3f}), t {ms.sum() / np.sqrt((ms ** 2).sum()):.2f}")
     pd.set_option("display.width", 200, "display.max_rows", 200)
     print(df.round(3).to_string(index=False))
 
