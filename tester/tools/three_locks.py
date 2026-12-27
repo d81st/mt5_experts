@@ -275,7 +275,7 @@ def main():
     df = pd.DataFrame(rows); os.makedirs("tester/results/pattern-data", exist_ok=True); df.to_csv("tester/results/pattern-data/three-locks.csv", index=False)
     print(df.round(3).to_string(index=False)); print("принято:", int(df.ok.sum()))
 
-    print("\n## 3. Сила уровня: остановки, стоп 3 ATR, 24 часа, каждое событие отдельно (без отбора одной позиции), R минус случайные того же часа")
+    print("\n## 3. Сила уровня: остановки, стоп 3 ATR, 24 часа, каждое событие отдельно (без отбора одной позиции), средний R")
     for tf in TFS:
         e, f, last, d1, atr = keep[tf]; k = np.flatnonzero(e.kind == 1); d = e.d.to_numpy()[k]; R = D.run(f[k], d, np.maximum(3 * atr[k], 1.), np.full(len(k), np.inf), last[k])[0]
         s = e.str.to_numpy()[k]; ty = e.ty.to_numpy()[k]; w = d == d1[k]
