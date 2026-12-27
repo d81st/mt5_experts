@@ -19,6 +19,12 @@ NAMES = ("sweep", "pdl_sweep", "mss", "breaker", "mitigation", "fvg", "fvg_retur
 NPERM, SEED = 5000, 20261222
 
 
+def trading_day(t):
+    """Торговый день UTC; воскресные 1–2 часа относятся к понедельнику (исправлено 2026-12-27)."""
+    t = pd.DatetimeIndex(t)
+    return (t.normalize() + pd.to_timedelta((t.dayofweek == 6).astype(int), unit="D")).to_numpy()
+
+
 def swings(h, l):
     """Свинги 2/2: списки индексов максимумов и минимумов; известны через 2 бара."""
     n = len(h)
@@ -141,7 +147,7 @@ def main():
     F = S.Frame(d, "H1"); n = F.n
     atr = F.atr(14); d1 = htf_on(F, S.resample(d, "1D"), "1D", 5)
     t = F.t; year = t.year.to_numpy(); month = (year * 12 + t.month).to_numpy()
-    sig = signals(F.o, F.h, F.l, F.c, atr, t.normalize().to_numpy())
+    sig = signals(F.o, F.h, F.l, F.c, atr, trading_day(t))
     fwd = np.full((n, len(HZ)), np.nan)
     for q, hz in enumerate(HZ):
         fwd[:n - hz, q] = (F.c[hz:] - F.o[1:n - hz + 1]) / atr[:n - hz]

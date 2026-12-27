@@ -68,12 +68,18 @@ def structure(df, L):
     return trend, ev
 
 
+def bar_step(t):
+    """Длина бара рабочего ТФ — медианный шаг. НЕ t[1] − t[0]: H1 Exness до 2017 начинается дневными барами, и по
+    первым двум барам шаг выходил 1 день — направление D1 бралось на день вперёд (ошибка до 2026-12-27)."""
+    return pd.Timedelta(np.median(np.diff(t.to_numpy()).astype("timedelta64[ns]").astype("int64")), unit="ns")
+
+
 def htf_on(F, df_htf, rule, L):
     """Тренд старшего ТФ на момент закрытия бара рабочего ТФ (последний закрытый бар старшего)."""
     tr, _ = structure(df_htf, L)
     close_t = df_htf.index + pd.Timedelta(rule)
     s = pd.Series(tr, index=close_t)
-    tf_close = F.t + (F.t[1] - F.t[0])
+    tf_close = F.t + bar_step(F.t)
     return s.reindex(tf_close, method="ffill").fillna(0).astype(int).to_numpy()
 
 
@@ -82,7 +88,7 @@ def d1_ema_on(F, D1, span):
     e = D1["close"].ewm(span=span, adjust=False).mean()
     v = np.sign(D1["close"] - e).astype(int)
     s = pd.Series(v.to_numpy(), index=D1.index + pd.Timedelta("1D"))
-    tf_close = F.t + (F.t[1] - F.t[0])
+    tf_close = F.t + bar_step(F.t)
     return s.reindex(tf_close, method="ffill").fillna(0).astype(int).to_numpy()
 
 

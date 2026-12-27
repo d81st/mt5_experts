@@ -178,7 +178,7 @@ def main():
     h1, m1 = load(a)
     F = S.Frame(h1, "H1"); n = F.n; atr = F.atr(14)
     d1 = htf_on(F, S.resample(h1, "1D"), "1D", 5)
-    sig = L.signals(F.o, F.h, F.l, F.c, atr, F.t.normalize().to_numpy())
+    sig = L.signals(F.o, F.h, F.l, F.c, atr, L.trading_day(F.t))
     up, dn = S.h4_filter(h1, F)
     raw = S.alch_signals(F, up, dn, 200, 21, 100, cc=S.cci(F, 20))
     al = np.array([i for i, d in raw if d == 1 and d1[i - 1] == 1])                          # бар входа
@@ -187,7 +187,7 @@ def main():
     si, sd_ = sig["sweep"]
     down = recent((si[sd_ == 1], sd_[sd_ == 1]), n) > 0                                       # свип вниз за 12 баров
     m15 = S.resample(m1, "15min").dropna(); a15 = S.Frame(m15, "M15").atr(14)
-    s15 = L.signals(*(m15[x].to_numpy() for x in ("open", "high", "low", "close")), a15, m15.index.normalize().to_numpy())
+    s15 = L.signals(*(m15[x].to_numpy() for x in ("open", "high", "low", "close")), a15, L.trading_day(m15.index))
 
     def rt(s):
         i = np.r_[s["breaker"][0], s["mitigation"][0]]; d = np.r_[s["breaker"][1], s["mitigation"][1]]
