@@ -51,6 +51,16 @@ def to_utc(df, offs):
     return out[~out.index.duplicated()].sort_index()
 
 
+def ic_offset(d, exh, h):
+    """Сдвиг сервера IC от UTC — только правило Нью-Йорк + 7. Недели, где история Exness стоит иначе, печатаются.
+
+    До 2026-12-29 недельное расхождение прибавлялось к сдвигу, но весной 2017 (27.02 — 07.05) сдвинута сама история Exness:
+    NFP у IC все месяцы стоит на своём месте, 15:30 по серверу. tester/results/quiet-bot.md."""
+    w = weekly_offsets(exh[(exh.index >= h.index[0] - pd.Timedelta("7D")) & (exh.index <= h.index[-1] + pd.Timedelta("7D"))], h)
+    print("недели, где Exness сдвинут относительно IC, ч:", {str(a): int(k - r) for a, k, r in zip(w["week"], w["k"], w["rule"]) if k != r})
+    return rule_offset(d.index)
+
+
 def weekly_offsets(ex, b2, ks=range(-2, 6)):
     """Для каждой недели — сдвиг k (сервер = UTC + k), минимизирующий медиану |close_b2 − close_ex| по H1."""
     exc = ex["close"]

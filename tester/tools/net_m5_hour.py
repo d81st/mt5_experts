@@ -25,13 +25,10 @@ M = np.timedelta64(1, "m")
 
 def ic_minutes(a, exh):
     """Минутки IC Markets в UTC со спредом."""
-    off_h = None; out = []
+    out = []
     for path, lo, hi in ((a.hist, "2016-01-01", "2023-01-01"), (a.ic, "2023-01-01", "2026-10-16")):
         d = BC.load(path); h = S.resample(d[["open", "high", "low", "close"]], "1h").dropna()
-        w = BC.weekly_offsets(exh[(exh.index >= h.index[0] - pd.Timedelta("7D")) & (exh.index <= h.index[-1] + pd.Timedelta("7D"))], h)
-        dl = pd.Series((w["k"] - w["rule"]).to_numpy(), index=w["week"])
-        off = BC.rule_offset(d.index) + dl.reindex(pd.DatetimeIndex(d.index).to_period("W")).fillna(0).to_numpy()
-        d = BC.to_utc(d, off); out.append(d[(d.index >= lo) & (d.index < hi)])
+        d = BC.to_utc(d, BC.ic_offset(d, exh, h)); out.append(d[(d.index >= lo) & (d.index < hi)])
     return pd.concat(out)
 
 

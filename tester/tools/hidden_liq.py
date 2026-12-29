@@ -37,9 +37,7 @@ def build(a):
     for path, lo, hi in ((a.hist, "2016-01-01", "2023-01-01"), (a.ic, "2023-01-01", "2026-10-16")):
         d = BC.load(path); v = pd.read_csv(path, skiprows=1, header=None, usecols=(0, 5), names=["time", "tv"]); v.index = pd.to_datetime(v.time, format="%Y.%m.%d %H:%M")
         d["tv"] = v.tv[~v.index.duplicated()].reindex(d.index); h = S.resample(d[["open", "high", "low", "close"]], "1h").dropna()
-        w = BC.weekly_offsets(exh[(exh.index >= h.index[0] - pd.Timedelta("7D")) & (exh.index <= h.index[-1] + pd.Timedelta("7D"))], h)
-        dl = pd.Series((w["k"] - w["rule"]).to_numpy(), index=w["week"]); off = BC.rule_offset(d.index) + dl.reindex(pd.DatetimeIndex(d.index).to_period("W")).fillna(0).to_numpy()
-        d = BC.to_utc(d, off); out.append(d[(d.index >= lo) & (d.index < hi)])
+        d = BC.to_utc(d, BC.ic_offset(d, exh, h)); out.append(d[(d.index >= lo) & (d.index < hi)])
     pd.concat(out).to_pickle(a.m1)
 
 
