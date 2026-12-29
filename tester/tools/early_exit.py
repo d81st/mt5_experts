@@ -112,10 +112,15 @@ def work(a):
     out.update(rn=np.array(rn), rc=np.array(rc)); return out
 
 
+def touch(px, f, d, sd, X, x, last):
+    """Минуты выхода могут отличаться, только если цена коснулась стопа ровно (разница меньше 1e-9): дело в округлении, результат тот же."""
+    b = np.flatnonzero((X != x) & (last >= 0)); e = px[0][f[b]] + np.where(d[b] == 1, COST, 0.); j = np.minimum(X[b], x[b]); g = np.where(d[b] == 1, px[2][j] - e, e - px[1][j] - COST) + sd[b]; print("касаний ровно в цену:", len(b)); return bool((np.abs(g) < 1e-9).all())
+
+
 def selftest():
     rng = np.random.default_rng(2); tot = 0; o, h, l, c = D.px
     for name in FINDS:
-        te, d, f, last, atr, _, sd = TE.base(name); big = np.full(len(te), 1e9); R, X = TE.now(D.px, D.nt, f, d, sd, last, COST); r, x, _ = early(*D.px, D.nt, f, d, sd, big, 0, last, COST, 0.); assert np.allclose(R, r, equal_nan=True) and (X != x)[last >= 0].sum() <= 3; r, x = cut(*D.px, D.nt, f, d, sd, np.full(len(te), -1), last, COST); assert np.allclose(R, r, equal_nan=True)
+        te, d, f, last, atr, _, sd = TE.base(name); big = np.full(len(te), 1e9); R, X = TE.now(D.px, D.nt, f, d, sd, last, COST); r, x, _ = early(*D.px, D.nt, f, d, sd, big, 0, last, COST, 0.); assert np.allclose(R, r, equal_nan=True) and touch(D.px, f, d, sd, X, x, last); r, x = cut(*D.px, D.nt, f, d, sd, np.full(len(te), -1), last, COST); assert np.allclose(R, r, equal_nan=True)
         for x, ew in VARS:
             es = esd(x, atr); R, X, K = early(*D.px, D.nt, f, d, sd, es, ew, last, COST, SLIP)
             for i in rng.choice(np.flatnonzero(last > 400), 150, replace=False):
