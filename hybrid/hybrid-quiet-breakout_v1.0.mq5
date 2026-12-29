@@ -66,6 +66,7 @@ input double MaxSpreadToSL    = 0.10;   // Спред не больше этой
 input double MaxSlippageToSL  = 0.10;   // Проскальзывание не больше этой доли обычного стопа
 
 input group "── Сверка с расчётом (только тестер) ──"
+input bool RestartTest  = false;        // Каждый час забывать всё, как после перезапуска (так бот и работает на счёте)
 input bool WriteSignals = false;        // Писать все сигналы в общую папку терминалов: quiet_signals_<символ>_<дата начала>.csv
 
 //── Состояние ─────────────────────────────────────────────────────────
@@ -77,7 +78,9 @@ QuietSignal   g_sig;
 bool     g_pending  = false;   // сигнал ждёт входа
 long     g_lastMin  = -1;
 datetime g_retryAt  = 0;       // после отказа брокера — пауза перед повтором
-bool     g_warned   = false;
+bool     g_fresh    = false;   // перечитывать историю на каждом новом баре (на счёте — всегда)
+datetime g_doneBar  = 0;       // бар, на открытии которого история уже прочитана целиком
+int      g_ready    = -1;      // последнее сообщение об истории: 1 — хватает, 0 — нет
 int      g_atr      = INVALID_HANDLE;
 int      g_file     = INVALID_HANDLE;
 int g_cntSignals = 0, g_cntBusy = 0, g_cntSide = 0, g_cntLate = 0, g_cntAcct = 0, g_cntLot = 0, g_cntTrades = 0;
@@ -216,6 +219,49 @@ void WriteSignal()
              DoubleToString(g_sig.limit, 5), DoubleToString(AtrBefore(TimeCurrent()), 4));
   }
 
+// Новый закрытый бар → сигнал. На счёте история перечитывается целиком; пока терминал её докачивает
+// или её мало, попытка повторяется каждую минуту.
+void CheckSignal()
+  {
+   const datetime bar = iTime(_Symbol, TradingTimeframe, 0);
+   if(g_fresh)
+     {
+      if(bar == 0 || bar == g_doneBar)
+         return;
+      if(!MQLInfoInteger(MQL_TESTER) && !SeriesInfoInteger(_Symbol, TradingTimeframe, SERIES_SYNCHRONIZED))
+         return;
+      QuietReset(g_st);
+      if(RestartTest && MQLInfoInteger(MQL_TESTER))   // имитация перезапуска: не помним ничего
+        {
+         ZeroMemory(g_sig);
+         g_pending = false;
+         g_retryAt = 0;
+        }
+     }
+   bool ok = false;
+   QuietSignal fresh;
+   ZeroMemory(fresh);
+   const int dir = QuietUpdate(g_st, g_cfg, fresh, ok);
+   if(!ok)
+      return;
+   const int ready = QuietReady(g_st) ? 1 : 0;
+   if(ready != g_ready)
+     {
+      g_ready = ready;
+      PrintFormat("История: %d баров с %s, порог размера %s", g_st.n, TimeToString(g_st.bar[0].time),
+                  ready == 1 ? "готов" : "ещё не готов — жду, пока терминал докачает историю");
+     }
+   if(ready == 0)
+      return;
+   g_doneBar = bar;
+   if(dir == 0 || fresh.barTime == g_sig.barTime)   // этот сигнал уже обработан
+      return;
+   g_sig     = fresh;
+   g_pending = true;
+   g_cntSignals++;
+   WriteSignal();
+  }
+
 int OnInit()
   {
    if(PlaceBars < 2 || WaitBars < 1 || UsualDays < 2 || MemoryDays < 2 || SizeQuantile <= 0.0 || SizeQuantile >= 1.0 ||
@@ -238,9 +284,10 @@ int OnInit()
    g_cfg.utcOffset   = ServerUtcOffset;
    g_cfg.nyPlus7     = ServerIsNyPlus7;
    g_cfg.historyBars = 2 * (g_cfg.memBars + UsualDays * perDay);   // двойной запас: порог и место успевают устояться
-   ArrayResize(g_st.bar, 0);
-   g_st.n   = 0;
-   g_st.box = -1;
+   QuietReset(g_st);
+   g_doneBar = 0;
+   g_ready   = -1;
+   g_fresh = !MQLInfoInteger(MQL_TESTER) || RestartTest;
 
    g_atr = iATR(_Symbol, TradingTimeframe, AtrPeriod);
    if(g_atr == INVALID_HANDLE)
@@ -291,25 +338,7 @@ void OnTick()
      }
 
    if(newMinute)
-     {
-      bool ok = false;
-      QuietSignal fresh;
-      ZeroMemory(fresh);
-      const int dir = QuietUpdate(g_st, g_cfg, fresh, ok);
-      if(ok && !g_warned)
-        {
-         g_warned = true;
-         PrintFormat("История: %d баров с %s, порог размера %s", g_st.n, TimeToString(g_st.bar[0].time),
-                     QuietReady(g_st) ? "готов" : "ещё не готов — сигналы появятся позже");
-        }
-      if(dir != 0)
-        {
-         g_sig     = fresh;
-         g_pending = true;
-         g_cntSignals++;
-         WriteSignal();
-        }
-     }
+      CheckSignal();
    if(!g_pending)
       return;
 

@@ -23,4 +23,5 @@ MaxRiskOvershoot=1.5||1.5||0||1.5||N
 MaxAccountRiskPercent=0||0||0||0||N
 MaxSpreadToSL=0.10||0.10||0||0.10||N
 MaxSlippageToSL=0.10||0.10||0||0.10||N
+RestartTest=false||false||0||false||N
 WriteSignals=false||false||0||false||N
