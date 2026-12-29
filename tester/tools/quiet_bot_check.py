@@ -24,17 +24,27 @@ def dd(r):
     e = np.r_[0, np.cumsum(r)]; return (np.maximum.accumulate(e) - e).max()
 
 
+def utc(x):
+    """Время сервера Нью-Йорк + 7 ч → UTC."""
+    return (pd.DatetimeIndex(x) - pd.Timedelta(hours=7)).tz_localize("America/New_York", ambiguous="NaT", nonexistent="NaT").tz_convert("UTC").tz_localize(None)
+
+
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--m1", required=True); ap.add_argument("--runs", required=True); ap.add_argument("--cost", type=float, default=.25); a = ap.parse_args()
+    ap = argparse.ArgumentParser(); ap.add_argument("--m1", required=True); ap.add_argument("--runs", required=True); ap.add_argument("--cost", type=float, default=.25); ap.add_argument("--nyplus7", action="store_true", help="время в отчётах — Нью-Йорк + 7 ч (IC Markets)"); a = ap.parse_args()
     D = T.Data(Q.read(a.m1)); st = HL.state(D, 60); s = Q.signals(D); te = pd.DatetimeIndex(s[0]); atr = pd.Series(D.X.atr, index=pd.DatetimeIndex(D.X.Ft)); B = st["b"]; allq = []
     for z in sorted(glob.glob(f"{a.runs}/**/quiet_signals_*.zip", recursive=True)):
-        g = pd.read_csv(z); g.index = pd.to_datetime(g.bar, format="%Y.%m.%d %H:%M") + pd.Timedelta(hours=1); g = g[~g.index.duplicated()]; allq.append(g)
+        g = pd.read_csv(z); g["bar"], g["box"] = (pd.to_datetime(g[x], format="%Y.%m.%d %H:%M") for x in ("bar", "box"))
+        if a.nyplus7:
+            g["bar"], g["box"] = utc(g.bar), utc(g.box)
+        g.index = pd.DatetimeIndex(g.bar) + pd.Timedelta(hours=1); g = g[~g.index.duplicated()]; allq.append(g)
     for tag, x in (("c7", 1.), ("stop3", 0)):
         rows = []
-        for p in sorted(glob.glob(f"{a.runs}/**/quiet-*_{tag}.htm", recursive=True)):
+        for p in sorted(glob.glob(f"{a.runs}/**/quiet-*_{tag}.htm", recursive=True), key=os.path.basename):
             t = pd.DataFrame(load_trades(p))
             if len(t) == 0:
                 print(os.path.basename(p), "— сделок нет"); continue
+            if a.nyplus7:
+                t["open_time"], t["close_time"] = utc(t.open_time), utc(t.close_time)
             lo, hi = t.open_time.min().floor("D"), t.open_time.max() + pd.Timedelta(days=1)
             t["te"] = t.open_time.dt.floor("h"); sd = np.maximum(3 * atr.reindex(t.te - pd.Timedelta(hours=1)).to_numpy(), 1.); t["R"] = t.profit / (t.volume * CONTRACT) / sd
             w = (te >= lo) & (te < hi); b, _ = Q.play(D, tuple(v[w] for v in s), a.cost, x); b["te"] = pd.DatetimeIndex(b.signal)
@@ -43,7 +53,7 @@ def main():
             print(f"{os.path.basename(p):38s} бот {len(t):3d} сд. {t.R.sum():+6.1f}R | расчёт {len(b):3d} сд. {b.R.sum():+6.1f}R | общих {len(same):3d}, сторона та же {(same.d == same.dir).mean():.0%}, выход в пределах 2 мин {(np.abs(dt) <= 2).mean():.0%}, "
                   f"разница R на общих {(same.R_bot - same.R).mean():+.4f} | только бот {(m._merge == 'right_only').sum()}, только расчёт {(m._merge == 'left_only').sum()}"); rows.append(m)
         if rows:
-            m = pd.concat(rows, ignore_index=True); r, q = m.R_bot.dropna().to_numpy(), m.R.dropna().to_numpy(); u = m[m._merge == "both"]
+            m = pd.concat(rows, ignore_index=True).sort_values("te", kind="stable"); r, q = m.R_bot.dropna().to_numpy(), m.R.dropna().to_numpy(); u = m[m._merge == "both"]
             print(f"== {tag}: бот {len(r)} сд., {r.sum():+.1f}R, просадка {dd(r):.1f}, PF {r[r > 0].sum() / -r[r < 0].sum():.2f} | расчёт {len(q)} сд., {q.sum():+.1f}R, просадка {dd(q):.1f} | связь R на общих {np.corrcoef(u.R, u.R_bot)[0, 1]:.3f}")
             m.to_csv(f"{a.runs}/check_{tag}.csv", index=False)
     if allq:
@@ -51,7 +61,7 @@ def main():
         for lo, hi in lohi:
             w |= (te >= lo) & (te <= hi)
         mine = pd.Series(s[1][w], index=te[w]); c = mine.index.intersection(g.index); print(f"сигналы: бот {len(g)}, расчёт {len(mine)}, общих {len(c)}, сторона та же {(mine[c] == g.dir[c]).mean():.0%}")
-        k = B.index.get_indexer(pd.to_datetime(g.box, format="%Y.%m.%d %H:%M")); z = k >= 0
+        k = B.index.get_indexer(pd.DatetimeIndex(g.box)); z = k >= 0
         for nm, v, col in (("активность", st["E"], "activity"), ("размер", st["R"], "size"), ("верх", pd.Series(st["bh"], index=B.index), "high"), ("низ", pd.Series(st["bl"], index=B.index), "low")):
             e = g[col].to_numpy()[z] - v.to_numpy()[k[z]]; print(f"   {nm}: наибольшая разница {np.nanmax(np.abs(e)):.4f}, медиана {np.nanmedian(np.abs(e)):.5f}")
         print("   только расчёт:", list(mine.index.difference(g.index).strftime("%Y-%m-%d %H"))[:12], "\n   только бот:", list(g.index.difference(mine.index).strftime("%Y-%m-%d %H"))[:12])
