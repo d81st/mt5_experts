@@ -1,0 +1,18 @@
+{
+  "expert": "tools/bar-dump",
+  "symbols": [
+    "EURUSD"
+  ],
+  "period": "H1",
+  "from": "2015.01.01",
+  "to": "2026.10.15",
+  "model": 2,
+  "delay": 0,
+  "deposit": 10000,
+  "currency": "USD",
+  "leverage": 2000,
+  "inputs": {
+    "Symbols": "EURUSD,GBPUSD,USDJPY,USDCAD,USDCHF,USDSEK",
+    "Timeframe": 16408
+  }
+}
