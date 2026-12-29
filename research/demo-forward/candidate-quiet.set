@@ -1,0 +1,26 @@
+; hybrid-quiet-breakout v1.0, rule C7 (pre-registration 2026-12-29). Every input is listed.
+; expert: hybrid/hybrid-quiet-breakout_v1.0
+; RiskPercent stays 0.5 (owner, 2026-12-29). Chart: XAUUSDm H1.
+TradingTimeframe=16385||16385||0||16385||N
+PlaceBars=6||6||0||6||N
+WaitBars=12||12||0||12||N
+UsualDays=20||20||0||20||N
+MemoryDays=60||60||0||60||N
+SizeQuantile=0.10||0.10||0||0.10||N
+TradeSide=0||0||0||0||N
+EntryWindowSec=300||300||0||300||N
+AtrPeriod=14||14||0||14||N
+EarlyStopAtr=1.0||1.0||0||1.0||N
+EarlyStopMinutes=360||360||0||360||N
+StopAtrMult=3.0||3.0||0||3.0||N
+MinSLPoints=1000||1000||0||1000||N
+ExitBars=24||24||0||24||N
+ServerUtcOffset=0||0||0||0||N
+ServerIsNyPlus7=false||false||0||false||N
+MagicNumber=71014||71014||0||71014||N
+RiskPercent=0.5||0.5||0||0.5||N
+MaxRiskOvershoot=1.5||1.5||0||1.5||N
+MaxAccountRiskPercent=0||0||0||0||N
+MaxSpreadToSL=0.10||0.10||0||0.10||N
+MaxSlippageToSL=0.10||0.10||0||0.10||N
+WriteSignals=false||false||0||false||N

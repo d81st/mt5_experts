@@ -125,7 +125,7 @@ STATUS = {
     "hybrid-fvg-limit_v1.0": "не прошёл: плюс 2024–2025 не повторился в 2026 и 2017–2022 (`fvg-limit.md`, `watchlist-h1-history.md`)",
     "hybrid-imbalance-fibo_v1.0": "не прошёл (`tester/results/h1-imbalance-fibo.md`)",
     "hybrid-nfp-straddle_v1.0": "не прошёл; ~12 событий в год — мало для вывода (`tester/results/hybrids.md`)",
-    "hybrid-quiet-breakout_v1.0": "гипотеза C7: ждёт холдаута; в тестере MT5 совпал с расчётом (`tester/results/quiet-bot.md`), на демо не запускался",
+    "hybrid-quiet-breakout_v1.0": "гипотеза C7: ждёт холдаута; в тестере MT5 совпал с расчётом (`tester/results/quiet-bot.md`), на демо — риск 0.5 % (`candidate-quiet.set`), ещё не запущен",
     "hybrid-trend-channel_v1.0": "не прошёл: 2017–2024 PF 1.04, 4 убыточных года из 8 (`tester/results/validation.md`)",
 }
 
