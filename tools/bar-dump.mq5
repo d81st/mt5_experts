@@ -52,7 +52,7 @@ void ListBrokerSymbols()
       return;
    FileWriteString(h, "company=" + AccountInfoString(ACCOUNT_COMPANY) + "\r\n");
    FileWriteString(h, "test_symbol=" + _Symbol + "\r\n");
-   FileWriteString(h, "name,path,digits,point,contract_size,volume_min,volume_step,spread,calc_mode,currency_profit\r\n");
+   FileWriteString(h, "name,path,digits,point,contract_size,volume_min,volume_step,spread,calc_mode,currency_profit,swap_mode,swap_long,swap_short,swap_3days\r\n");
    const int n = SymbolsTotal(false);
    for(int i = 0; i < n; i++)
      {
@@ -62,9 +62,9 @@ void ListBrokerSymbols()
       const string path = SymbolInfoString(s, SYMBOL_PATH);
       string up = path;
       StringToUpper(up);
-      if(StringFind(u, "XAU") < 0 && StringFind(u, "GOLD") < 0 && StringFind(up, "METAL") < 0)
+      if(StringFind(u, "XAU") < 0 && StringFind(u, "XAG") < 0 && StringFind(u, "GOLD") < 0 && StringFind(up, "METAL") < 0)
          continue;
-      FileWriteString(h, StringFormat("%s,%s,%d,%s,%s,%s,%s,%d,%d,%s\r\n", s, path,
+      FileWriteString(h, StringFormat("%s,%s,%d,%s,%s,%s,%s,%d,%d,%s,%d,%s,%s,%d\r\n", s, path,
                                       (int)SymbolInfoInteger(s, SYMBOL_DIGITS),
                                       DoubleToString(SymbolInfoDouble(s, SYMBOL_POINT), 8),
                                       DoubleToString(SymbolInfoDouble(s, SYMBOL_TRADE_CONTRACT_SIZE), 2),
@@ -72,7 +72,11 @@ void ListBrokerSymbols()
                                       DoubleToString(SymbolInfoDouble(s, SYMBOL_VOLUME_STEP), 2),
                                       (int)SymbolInfoInteger(s, SYMBOL_SPREAD),
                                       (int)SymbolInfoInteger(s, SYMBOL_TRADE_CALC_MODE),
-                                      SymbolInfoString(s, SYMBOL_CURRENCY_PROFIT)));
+                                      SymbolInfoString(s, SYMBOL_CURRENCY_PROFIT),
+                                      (int)SymbolInfoInteger(s, SYMBOL_SWAP_MODE),
+                                      DoubleToString(SymbolInfoDouble(s, SYMBOL_SWAP_LONG), 4),
+                                      DoubleToString(SymbolInfoDouble(s, SYMBOL_SWAP_SHORT), 4),
+                                      (int)SymbolInfoInteger(s, SYMBOL_SWAP_ROLLOVER3DAYS)));
      }
    FileWriteString(h, StringFormat("symbols_total=%d\r\n", n));
    FileClose(h);
