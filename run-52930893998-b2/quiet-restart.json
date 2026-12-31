@@ -1,0 +1,29 @@
+{
+  "expert": "hybrid/hybrid-quiet-breakout_v1.0",
+  "symbols": [
+    "XAUUSDm"
+  ],
+  "period": "M1",
+  "from": "2026.01.05",
+  "to": "2026.04.01",
+  "model": 1,
+  "delay": 200,
+  "deposit": 100000,
+  "currency": "USD",
+  "leverage": 2000,
+  "inputs": {
+    "WriteSignals": true
+  },
+  "variants": [
+    {
+      "name": "base",
+      "inputs": {}
+    },
+    {
+      "name": "restart",
+      "inputs": {
+        "RestartTest": true
+      }
+    }
+  ]
+}
