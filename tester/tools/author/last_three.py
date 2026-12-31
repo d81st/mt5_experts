@@ -36,12 +36,12 @@ def clock(m):
     ny = m.index.tz_localize("UTC").tz_convert("America/New_York").tz_localize(None); return ny, (ny + pd.Timedelta("7h")).normalize()
 
 
-def finish(d, m, sym, rng, weekly=False):
-    """исход и контроль: та же минута суток, сторона, стоп и RR в случайный день ±60; у недельных правил — тот же день недели, сдвиг 1–8 недель"""
+def finish(d, m, sym, rng, weekly=False, ahead=False):
+    """ahead — контроль только из будущих дней (прошлые уже отобраны стороной сигнала). Исход и контроль: та же минута суток, сторона, стоп и RR в случайный день ±60; у недельных правил — тот же день недели, сдвиг 1–8 недель"""
     px = [m[k].to_numpy(float) for k in ("open", "high", "low", "close")]; sp = B.COST[sym]; ny, td = clock(m); day = ((td - td[0]) / pd.Timedelta("1D")).to_numpy().astype(np.int64); key = ny.to_numpy(); d = d.sort_values("f").reset_index(drop=True); f, z, s = (d[k].to_numpy(np.int64) for k in ("f", "end", "side")); sd, rr = d.sd.to_numpy(), d.rr.to_numpy()
     d["R"] = trade(*px, day, f, z, s, d.e.to_numpy(), sd, rr, sp, SWAP); tot = np.zeros(len(d)); cnt = np.zeros(len(d)); dur = key[np.minimum(z, len(key) - 1)] - key[f]
     for _ in range(12 if weekly else 6):
-        sh = 7 * rng.integers(1, 9, len(d)) * rng.choice([-1, 1], len(d)) if weekly else rng.integers(-60, 61, len(d)); want = key[f] + sh * np.timedelta64(1, "D"); j = np.clip(np.searchsorted(key, want), 0, len(key) - 2); q = np.flatnonzero(np.abs(key[j] - want) <= np.timedelta64(10, "m")); j = j[q]
+        sh = 7 * rng.integers(1, 9, len(d)) * (1 if ahead else rng.choice([-1, 1], len(d))) if weekly else rng.integers(1 if ahead else -60, 61, len(d)); want = key[f] + sh * np.timedelta64(1, "D"); j = np.clip(np.searchsorted(key, want), 0, len(key) - 2); q = np.flatnonzero(np.abs(key[j] - want) <= np.timedelta64(10, "m")); j = j[q]
         zz = np.searchsorted(key, key[j] + dur[q]) if weekly else j + (z - f)[q]
         tot[q] += trade(*px, day, j, zz, s[q], px[0][j] + np.where(s[q] == 1, sp, 0.), sd[q], rr[q], sp, SWAP); cnt[q] += 1
     d["C"] = np.where(cnt > 0, tot / np.maximum(cnt, 1), np.nan); d["time"] = m.index[f]; d["sym"] = sym; return d
