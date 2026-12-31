@@ -1,0 +1,30 @@
+{
+  "expert": "hybrid/hybrid-quiet-breakout_v1.0",
+  "symbols": [
+    "XAUUSD"
+  ],
+  "period": "M1",
+  "from": "2019.01.02",
+  "to": "2020.12.31",
+  "model": 1,
+  "delay": 200,
+  "deposit": 100000,
+  "currency": "USD",
+  "leverage": 500,
+  "inputs": {
+    "WriteSignals": true,
+    "ServerIsNyPlus7": true
+  },
+  "variants": [
+    {
+      "name": "c7",
+      "inputs": {}
+    },
+    {
+      "name": "stop3",
+      "inputs": {
+        "EarlyStopAtr": 0
+      }
+    }
+  ]
+}
