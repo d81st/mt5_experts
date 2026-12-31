@@ -4,9 +4,9 @@
     "US30",
     "USTEC"
   ],
-  "period": "H1",
+  "period": "M1",
   "from": "2017.01.01",
-  "to": "2026.10.15",
+  "to": "2021.12.31",
   "model": 2,
   "delay": 0,
   "deposit": 10000,
