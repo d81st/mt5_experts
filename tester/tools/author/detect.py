@@ -62,12 +62,13 @@ def scan(o, h, l, c, L, look, mss_wait, ord_wait):
         if i > x and c[i] > h[ml]:
             s = i
             # кандидаты: FVG импульса (последний и первый), OB, сам уровень слома
-            f1 = -1; f2 = -1
+            f1 = -1; f2 = -1; f0 = -1       # f0 — последний разрыв, известный уже на закрытии слома (для заявок, стоящих с s)
             for q in range(x + 1, min(s + 1, n - 1) + 1):
                 if q >= 2 and l[q] > h[q - 2]:
                     if f2 < 0:
                         f2 = q
                     f1 = q
+                    if q <= s: f0 = q
             ob = -1
             for q in range(s, max(x - 3, 0) - 1, -1):
                 if c[q] < o[q] and o[q] < c[s]:
@@ -90,15 +91,16 @@ def scan(o, h, l, c, L, look, mss_wait, ord_wait):
                 for q in range(x, st + 1): hi = max(hi, h[q])
                 for t in range(st + 1, min(st + ord_wait, n - 1) + 1):
                     if l[t] <= e:
-                        q = f1 if kind != 3 else f2
-                        out.append((x, s, t, kind, e, l[x], hi, lev, levb, nsw, h[ml], ml, h[q - 2] if q >= 2 else np.nan, l[q] if q >= 2 else np.nan, st))
+                        q = f1 if kind == 0 else (f2 if kind == 3 else f0)
+                        out.append((x, s, t, kind, e, l[x], hi, lev, levb, nsw, h[ml], ml, h[q - 2] if q >= 2 else np.nan, l[q] if q >= 2 else np.nan, st,
+                                    l[f0] if f0 >= 0 else np.nan, o[ob] if ob >= 0 else np.nan, h[f0 - 2] if f0 >= 0 else np.nan))
                         break
                     hi = max(hi, h[t])
             x = -1
     return out
 
 
-COLS = "x s t kind e X hi lev levb nsw mss mlb fbot ftop st".split()
+COLS = "x s t kind e X hi lev levb nsw mss mlb fbot ftop st kf ko kb".split()      # kf, ko, kb — верх разрыва, OB Open, низ разрыва, известные на закрытии слома
 
 
 def setups(tf, L=5, look=120, mss_wait=40, ord_wait=60):
@@ -108,6 +110,6 @@ def setups(tf, L=5, look=120, mss_wait=40, ord_wait=60):
     for side in (1, -1):
         o, h, l, c = (A["open"], A["high"], A["low"], A["close"]) if side == 1 else (-A["open"], -A["low"], -A["high"], -A["close"])
         r = pd.DataFrame(scan(o, h, l, c, L, look, mss_wait, ord_wait), columns=COLS); r["side"] = side
-        for k in ("e", "X", "hi", "lev", "mss", "fbot", "ftop"): r[k] *= side
+        for k in ("e", "X", "hi", "lev", "mss", "fbot", "ftop", "kf", "ko", "kb"): r[k] *= side
         R.append(r)
     return pd.concat(R, ignore_index=True)

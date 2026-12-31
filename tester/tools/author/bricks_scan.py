@@ -111,14 +111,14 @@ def features(m, tf, sym, partner=None):
     # одна заявка на событие: самый мелкий возврат (первая зона на пути цены)
     a["ord"] = -a.side * a.e; a = a.sort_values(["side", "x", "s", "ord"], kind="stable")
     g = a.groupby(["side", "x", "s"], sort=False); near = g.e.transform("first"); atrs = (b.high - b.low).rolling(20).mean().to_numpy()
-    a["atr"] = atrs[a.s]; a["conf"] = (np.abs(a.e - near) <= .15 * a.atr).groupby([a.side, a.x, a.s]).transform("sum"); a = g.head(1).copy() if False else a[~a.duplicated(["side", "x", "s"])].copy()
+    a["atr"] = atrs[a.s]; a["conf"] = sum((np.abs(a[k] - near) <= .15 * a.atr).astype(int) for k in ("mss", "kf", "ko")); a = g.head(1).copy() if False else a[~a.duplicated(["side", "x", "s"])].copy()
     ix = b.index; o, h, l, c = (b[k].to_numpy(float) for k in ("open", "high", "low", "close")); t, x, s, side = (a[k].to_numpy() for k in ("t", "x", "s", "side"))
     a["time"] = ix[t]; a["t_x"] = ix[x]; a["t_st"] = ix[a.st] + pd.Timedelta(minutes=tf); a["tf"] = tf; a["sym"] = sym
     ny = pd.DatetimeIndex(a.time).tz_localize("UTC").tz_convert("America/New_York"); hr = ny.hour.to_numpy(); a["nyh"] = hr
     a["ldn"] = (hr >= 2) & (hr < 5); a["ny"] = (hr >= 7) & (hr < 10); a["sb"] = np.isin(hr, (3, 10, 14))
     X, e, hi = a.X.to_numpy(), a.e.to_numpy(), a.hi.to_numpy(); atr = a.atr.to_numpy()
     a["retr"] = np.abs(hi - e) / np.abs(hi - X); a["shallow"] = a.retr <= .5; a["quick"] = t - a.st.to_numpy() <= 10; a["fast"] = s - x <= 3
-    a["disp"] = np.abs(c[s] - o[s]) >= 1.2 * atr; a["hasfvg"] = a.kind.isin((0, 3)) | a.ftop.notna() & (np.abs(a.ftop - a.fbot) > 0) & (side * (a.ftop - a.fbot) > 0)
+    a["disp"] = np.abs(c[s] - o[s]) >= 1.2 * atr; a["hasfvg"] = a.kind.isin((0, 3)) | a.ftop.notna()      # разрыв известен до того, как заявка могла исполниться
     a["multi"] = a.nsw >= 3; a["old"] = x - a.levb.to_numpy() >= 30; a["wick"] = side * (c[x] - a.lev.to_numpy()) > 0; a["leg"] = np.abs(hi - X) / atr
     # старшие ТФ: структура и зоны
     tm = a.time.to_numpy()
