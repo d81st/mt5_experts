@@ -89,11 +89,11 @@ def calib(p, path):
 
 
 def month(x):
-    p, m = x; t, b, a = load(p, m); on = {"часы видео": hours(t), "сутки": np.ones(len(t), bool)}; r = []
+    p, m, life = x; t, b, a = load(p, m); on = {"часы видео": hours(t), "сутки": np.ones(len(t), bool)}; r = []
     for n, (spr, com, ideal, lag) in MODES.items():
         B, A = quotes(b, a, spr)
         for hn, w in on.items():
-            o = frame(sim(t, B, A, w, ideal, lag, GAP, SL, TRAIL, LIFE)); g = o.g - com; day = o.t1 // 86_400_000
+            o = frame(sim(t, B, A, w, ideal, lag, GAP, SL, TRAIL, life)); g = o.g - com; day = o.t1 // 86_400_000
             r.append(dict(mode=n, hours=hn, m=m, n=len(o), net=g.sum(), gross=o.g.sum(), win=(g > 0).sum(), stop=(o.g <= -.999).sum(), exact=((o.g <= -.999) & (o.g >= -1.0011)).sum(), worst=o.g.min(), days=day.nunique(), dplus=(g.groupby(day).sum() > 0).sum(), sq=((g.groupby(day).sum()) ** 2).sum()))
     return r
 
@@ -131,14 +131,14 @@ def selftest(p):
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--ticks", required=True); ap.add_argument("--calib"); ap.add_argument("--selftest", action="store_true"); a = ap.parse_args()
+    ap = argparse.ArgumentParser(); ap.add_argument("--ticks", required=True); ap.add_argument("--calib"); ap.add_argument("--selftest", action="store_true"); ap.add_argument("--life", type=int, default=LIFE, help="срок жизни пары, мс; 0 — без срока (правка 2026-12-31)"); a = ap.parse_args()
     if a.calib:
         return calib(a.ticks, a.calib)
     if a.selftest:
         return selftest(a.ticks)
     with Pool(3) as p:
-        d = pd.DataFrame([x for r in p.map(month, [(a.ticks, m) for m in range(1, 11)], chunksize=1) for x in r])
-    d.to_csv("tester/results/pattern-data/points-scalper.csv", index=False)
+        d = pd.DataFrame([x for r in p.map(month, [(a.ticks, m, a.life or 10 ** 15) for m in range(1, 11)], chunksize=1) for x in r])
+    d.to_csv("tester/results/pattern-data/points-scalper" + ("" if a.life == LIFE else "-nolimit") + ".csv", index=False)
     for (n, h), g in d.groupby(["mode", "hours"], sort=False):
         s = g.sum(numeric_only=True); print(f"{n} | {h}: сделок {s.n:.0f}, на унцию до комиссии {s.gross / s.n:+.3f}, итог на сделку {s.net / s.n:+.3f} USD, итог {s.net:+.0f} USD/унц., в плюсе {s.win / s.n:.0%}, стопов {s.stop / s.n:.0%} (точно −1.00: {s.exact / max(s.stop, 1):.0%}), худшая {g.worst.min():.1f}, дней в плюсе {s.dplus:.0f} из {s.days:.0f}, месяцев {(g.net > 0).sum()} из {len(g)} | " + " ".join(f"{x:+.0f}" for x in g.net))
 
