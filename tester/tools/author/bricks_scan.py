@@ -10,6 +10,9 @@ sys.path.insert(0, os.path.dirname(__file__))
 import detect as DD  # noqa: E402
 
 SPREAD = {"EURUSD": .00007, "GBPUSD": .00010, "XAUUSD": .20}
+# рынки второй проверки (docs/prereg/2026-12-31-bricks-new-markets.md)
+NEW = {"USDJPY": .009, "AUDUSD": .00008, "USDCAD": .00009, "USDCHF": .00010, "NZDUSD": .00012, "EURJPY": .012, "US500": .6, "USTEC": 1.8, "US30": 2.5, "XAGUSD": .03}
+COST = {**SPREAD, **NEW}
 HOLD = pd.Timestamp("2026-10-16"); TFS = (1, 3, 5, 15, 60)
 UP = {1: (15, 60), 3: (15, 60), 5: (15, 60), 15: (60, 240), 60: (240, 1440)}
 
@@ -152,7 +155,7 @@ def features(m, tf, sym, partner=None):
     for sd in (1, -1):
         O, Hh, Ll, Cc = (o, h, l, c) if sd == 1 else (-o, -l, -h, -c); mk = np.flatnonzero(side == sd); r = np.zeros(len(mk), bool)
         a.iloc[mk, a.columns.get_loc("ifvg")] = inv(Hh, Ll, x[mk], s[mk], sd * e[mk], atr[mk], Cc)
-    sp = SPREAD[sym]; far = np.maximum(.6 * np.abs(e - X), 4 * sp); a["sd"] = far; a["sdx"] = np.maximum(np.abs(e - X) + .1 * atr, 4 * sp)
+    sp = COST[sym]; far = np.maximum(.6 * np.abs(e - X), 4 * sp); a["sd"] = far; a["sdx"] = np.maximum(np.abs(e - X) + .1 * atr, 4 * sp)
     a["T"] = np.nan; a["npath"] = 0
     for sd in (1, -1):
         Hh = h if sd == 1 else -l; ph = DD.pivots(-Hh, 5); mk = side == sd; T, K = target(ph, Hh, t[mk], 300, sd * e[mk], sd * hi[mk], far[mk], 2.5, 8.); a.loc[mk, "T"] = sd * T; a.loc[mk, "npath"] = K
@@ -177,7 +180,7 @@ def inv(h, l, x, s, e, atr, c):
 
 
 def outcomes(a, m, sym, tf, rng=None, cap=1440):
-    o, h, l, c = (m[k].to_numpy(float) for k in ("open", "high", "low", "close")); ti = m.index.to_numpy(); sp = SPREAD[sym]
+    o, h, l, c = (m[k].to_numpy(float) for k in ("open", "high", "low", "close")); ti = m.index.to_numpy(); sp = COST[sym]
     side, e = a.side.to_numpy(), a.e.to_numpy(); f0 = np.searchsorted(ti, a.t_st.to_numpy()); f1 = np.searchsorted(ti, a.t_st.to_numpy() + np.timedelta64(60 * tf, "m"))
     for nm, sd, T in (("A", a.sd.to_numpy(), a["T"].to_numpy()), ("F", a.sd.to_numpy(), e + 4 * side * a.sd.to_numpy()), ("X", a.sdx.to_numpy(), e + 3 * side * a.sdx.to_numpy())):
         S = e - side * sd; ok = np.isfinite(T); R, F, Xx, W = outcome(o, h, l, c, f0, np.where(ok, f1, f0), side, e, S, np.where(ok, T, 0.), cap, sp); a["R" + nm], a["f" + nm], a["x" + nm], a["w" + nm] = R, F, Xx, W
@@ -213,10 +216,10 @@ BR = "d1s h4s h1s disc mid0 z1 z2 sess pdl asw lsw multi old wick disp hasfvg fa
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--data", required=True); ap.add_argument("--out", required=True); ap.add_argument("--outcomes", action="store_true"); ap.add_argument("--sym"); a = ap.parse_args()
+    ap = argparse.ArgumentParser(); ap.add_argument("--data", required=True); ap.add_argument("--out", required=True); ap.add_argument("--outcomes", action="store_true"); ap.add_argument("--sym"); ap.add_argument("--tf", type=int); a = ap.parse_args()
     for sym in ([a.sym] if a.sym else SPREAD):
         m = pd.read_pickle(f"{a.data}/{sym}.pkl"); assert m.index.max() < HOLD, "в файле холдаут"; pr = {"EURUSD": "GBPUSD", "GBPUSD": "EURUSD"}.get(sym); p = pd.read_pickle(f"{a.data}/{pr}.pkl") if pr else None
-        for tf in TFS:
+        for tf in ((a.tf,) if a.tf else TFS):
             t0 = time.time(); f, _ = features(m, tf, sym, p)
             if a.outcomes: f = outcomes(f, m, sym, tf, np.random.default_rng(20261231 + tf))
             f.to_pickle(f"{a.out}/{sym}_{tf}.pkl"); print(sym, tf, len(f), f"{time.time() - t0:.0f}s", " ".join(f"{k}:{f[k].mean():.2f}" for k in BR), flush=True)
