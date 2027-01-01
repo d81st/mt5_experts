@@ -26,5 +26,5 @@ D = T.Data(Q.read(a.m1)); lo = np.datetime64(a.a); b = {}
 for n, mod in (("C7", Q), ("C8", C8)):
     s = mod.signals(D); w = s[0] >= lo; b[n] = Q.play(D, tuple(v[w] for v in s), a.cost)[0]
 m7, m8 = (line(n, b[n].exit, b[n].R) for n in ("C7", "C8")); z = pd.concat([b["C7"], b["C8"]]); line("вместе, по 0.5 риска", z.exit, z.R / 2)
-x, y = b["C7"], b["C8"]; over = np.array([((x.entry < r.exit) & (x.exit > r.entry) & (x.d == r.d)).any() for r in y.itertuples()]); opp = np.array([((x.entry < r.exit) & (x.exit > r.entry) & (x.d == -r.d)).any() for r in y.itertuples()])
-print(f"связь по месяцам {pd.concat([m7, m8], axis=1).fillna(0).corr().iloc[0, 1]:+.2f}; сделки C8: открыта C7 в ту же сторону {over.mean():.0%} ({y.R[over].mean():+.3f}), навстречу {opp.mean():.0%} ({y.R[opp].mean():+.3f}), без C7 {(~over & ~opp).mean():.0%} ({y.R[~over & ~opp].mean():+.3f})")
+x, y = b["C7"], b["C8"]; n = np.array([next((int(r.d == q.d) * 2 - 1 for q in x[(x.entry <= r.entry) & (x.exit > r.entry)].itertuples()), 0) for r in y.itertuples()])      # только то, что известно на входе C8
+print(f"связь по месяцам {pd.concat([m7, m8], axis=1).fillna(0).corr().iloc[0, 1]:+.2f}; на входе C8: " + "; ".join(f"{s} {(n == k).sum()} сд., {y.R[n == k].mean():+.3f} ± {y.R[n == k].std() / (n == k).sum() ** .5:.3f}, итог {y.R[n == k].sum():+.1f}" for k, s in ((1, "C7 уже открыта в ту же сторону"), (-1, "C7 открыта навстречу"), (0, "C7 нет"))))
